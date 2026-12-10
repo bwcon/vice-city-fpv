@@ -265,6 +265,32 @@ void draw_leds(const fpv_frame &frame, float reach, bool fpv_view) {
     }
 }
 
+// The drone model's own lights (the race drone has small emissive ones under
+// its frame) take the colour of Betaflight's first lit LED, so the LEDs page
+// sets them too; with every LED off they go out. Set only on a change.
+void tint_model_lights(const fpv_frame &frame) {
+    if (!g_prop.valid()) return;
+    static int last = -2;  // packed rgb of the last colour set, -1 = off
+    static Entity tinted;  // a new model (respawn, preset change) needs it again
+    if (tinted != g_prop) tinted = g_prop, last = -2;
+    int rgb = -1;
+    for (uint32_t i = 0; i < frame.led_count && i < FPV_MAX_LEDS; ++i) {
+        const uint8_t *c = frame.led_rgb[i];
+        if (c[0] + c[1] + c[2] >= 24) {
+            rgb = c[0] << 16 | c[1] << 8 | c[2];
+            break;
+        }
+    }
+    if (rgb == last) return;
+    last = rgb;
+    ENTITY::_SET_ENTITY_LIGHTS_ENABLED(g_prop, rgb >= 0);
+    if (rgb >= 0) {
+        GRAPHICS::_SET_LIGHTS_COLOR_FOR_ENTITY(g_prop, rgb >> 16, (rgb >> 8) & 255, rgb & 255);
+        GRAPHICS::_SET_LIGHTS_INTENSITY_FOR_ENTITY(g_prop, 2.0f);
+    }
+    fpvlog::write("drone lights: %s %d %d %d", rgb >= 0 ? "colour" : "off", rgb >> 16, (rgb >> 8) & 255, rgb & 255);
+}
+
 // Hidden in the FPV view, where the camera sits inside it.
 void update_prop(const fpv_frame &frame, bool fpv_view, float dt) {
     // The quad's size class: its motors' distance from the centre (a preset
@@ -283,7 +309,10 @@ void update_prop(const fpv_frame &frame, bool fpv_view, float dt) {
     ENTITY::SET_ENTITY_COORDS_NO_OFFSET(g_prop, shv::vec(frame.position), false, false, false, 0.0f);
     shv::set_entity_quaternion(g_prop, q);
     ENTITY::SET_ENTITY_VISIBLE(g_prop, !fpv_view);
-    if (option(LedLights)) draw_leds(frame, reach, fpv_view);
+    if (option(LedLights)) {
+        draw_leds(frame, reach, fpv_view);
+        tint_model_lights(frame);
+    }
 }
 
 // Everything the render thread draws from: OSD, goggles HUD and lens effect.
