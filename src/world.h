@@ -1,4 +1,4 @@
-// World collision for libfpv through GTA VI's synchronous shape-test probe.
+// World collision for libfpv through Vice City's synchronous shape-test probe.
 #pragma once
 #include <cstdint>
 
@@ -11,7 +11,7 @@ namespace world {
 enum class Kind : uint32_t { None = 0, Ped = 1, Vehicle = 2, Object = 3 };
 
 // What a probe hit, as libfpv's fpv_impact.object_id: GET_ENTITY_TYPE in the
-// top 4 bits, below it a number for the entity (GTA VI's handles are 16
+// top 4 bits, below it a number for the entity (Vice City's handles are 16
 // bytes: entity_of gives it back). 0 for the static map.
 inline Kind kind_of(uint32_t object_id) { return Kind(object_id >> 28); }
 Entity entity_of(uint32_t object_id);

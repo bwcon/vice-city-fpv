@@ -1,4 +1,4 @@
-# Vice City FPV - libfpv for GTA VI
+# Vice City FPV - libfpv for LarpCity
 
 Fly an FPV drone through Vice City with your own radio. Press F3 and a quad
 launches from the street in front of you. The drone runs on
@@ -6,7 +6,7 @@ launches from the street in front of you. The drone runs on
 firmware: rates, angle mode, air mode, arming and turtle mode work as they do
 on a real quad.
 
-The mod runs GTA VI through [LarpCity](https://github.com/larpcity/larp)
+The mod runs in [LarpCity](https://github.com/larpcity/larp)
 (tested with v1.3.0 and game build 1.0.2.1) and loads as a
 [ViceHook](https://github.com/0x000NULL/vicehook) script. It uses a fork of
 libfpv, [bwcon/libfpv](https://github.com/bwcon/libfpv), which adds
@@ -14,7 +14,7 @@ Betaflight 2026.12.1, the HD OSD canvas, goggle fonts and an LED strip.
 
 This is an early release, ported from the author's GTA V mod. The
 flying, the OSD and the goggles view work. The mod's own drone models, the
-pilot's goggles and radio, and the race gates are not in GTA VI yet.
+pilot's goggles and radio, and the race gates are not in Vice City yet.
 
 ## Features
 
@@ -67,7 +67,7 @@ D are yaw, and the arrow keys are pitch and roll. A gamepad works too.
 
 ## Requirements
 
-- GTA VI under LarpCity v1.3.0 or later, story mode.
+- LarpCity v1.3.0 or later, story mode.
 - ViceHook 0.3.2 or later in LarpCity's `mods` folder.
 - ReShade 6.x with full add-on support.
 - Windows 10 or 11.
@@ -153,7 +153,7 @@ runs the pedestrian hit maths check.
   [schuberty](https://github.com/schuberty)'s knock-over (GPL-3.0). Ported
   from its `peds.rs` to ViceHook calls.
 - [ViceHook](https://github.com/0x000NULL/vicehook): the script host. Its
-  native list is the GTA VI NativeDB from ScriptHook VI (CC BY 4.0).
+  native list is the NativeDB from ScriptHook VI (CC BY 4.0).
 - [Betaflight](https://github.com/betaflight/betaflight) and
   [SimITL](https://github.com/AJ92/SimITL) by AJ92, through libfpv.
 - Fonts: Tilt Neon by Andy Clymer (SIL OFL 1.1) and Yellowtail by Astigmatic

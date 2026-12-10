@@ -18,7 +18,7 @@
 // Shown in ReShade's Add-ons tab.
 extern "C" {
 __declspec(dllexport) const char *NAME = "ViceCityFPV";
-__declspec(dllexport) const char *DESCRIPTION = "FPV drone with real Betaflight (libfpv) for GTA VI";
+__declspec(dllexport) const char *DESCRIPTION = "FPV drone with real Betaflight (libfpv) for LarpCity (Vice City)";
 }
 
 namespace {

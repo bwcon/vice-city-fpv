@@ -190,9 +190,9 @@ void set_placement(Item item, const Placement &p, bool save) {
 }
 
 // ponytail: the gear needs the mod's own goggles and radio models, ped props
-// and a two-handed animation, none of which GTA VI offers through ViceHook
+// and a two-handed animation, none of which Vice City offers through ViceHook
 // yet: the settings stay, the player flies without gear.
-void start(Entity) { fpvlog::write("gear: not in GTA VI yet (no gear models, props or animation)"); }
+void start(Entity) { fpvlog::write("gear: not in Vice City yet (no gear models, props or animation)"); }
 void tick(Entity) {}
 void stop(Entity) {}
 

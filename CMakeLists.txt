@@ -5,7 +5,7 @@ project(vice_city_fpv CXX)
 #   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 #   cmake --build build && cmake --build build --target deploy
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
-  message(FATAL_ERROR "GTA VI is 64-bit: use a x86_64 MinGW compiler")
+  message(FATAL_ERROR "The game is 64-bit: use a x86_64 MinGW compiler")
 endif()
 
 set(CMAKE_CXX_STANDARD 17)

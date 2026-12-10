@@ -10,7 +10,7 @@ namespace {
 // Foliage (256) is left out so bushes stay fly-through. A mask of -1 missed
 // vehicles in the Phase 0 spike (the ray went through a car to the road).
 constexpr int kTypes = 1 | 2 | 4 | 8 | 16;
-// Options 0, as Noclip FPV Drone probes GTA VI (GTA V's 4, ignore
+// Options 0, as Noclip FPV Drone probes Vice City (GTA V's 4, ignore
 // no-collision, is untried here).
 constexpr int kOptions = 0;
 

@@ -1,4 +1,4 @@
-// GTA VI FPV drone mode (LarpCity, ViceHook), powered by libfpv. This is ViceCityFPV.core.dll;
+// Vice City FPV drone mode (LarpCity, ViceHook), powered by libfpv. This is ViceCityFPV.core.dll;
 // the ViceCityFPV.asi loader calls it every script tick and every ReShade frame,
 // and hot-reloads it when a new build is deployed.
 #include "drone.h"

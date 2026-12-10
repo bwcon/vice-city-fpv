@@ -535,7 +535,7 @@ void play_ghost() {
     ENTITY::SET_ENTITY_VISIBLE(g_ghost_entity, true);
     ENTITY::SET_ENTITY_COORDS_NO_OFFSET(g_ghost_entity, shv::vec(p), false, false, false, 0.0f);
     shv::set_entity_quaternion(g_ghost_entity, out);
-    if (g_settings.ghost_glow) {  // a light in the ghost's colour (GTA VI has no DRAW_MARKER sphere)
+    if (g_settings.ghost_glow) {  // a light in the ghost's colour (Vice City has no DRAW_MARKER sphere)
         const int *c = g_settings.ghost_color;
         GRAPHICS::DRAW_LIGHT_WITH_RANGE(shv::vec(p), c[0], c[1], c[2], 4.0f, 3.0f);
     }
@@ -558,7 +558,7 @@ void draw_gates() {
         } else if (i == (g_next + 1) % n && !(g_track.point_to_point && i == 0)) {
             a = 90;
         }
-        // ponytail: GTA VI has no DRAW_MARKER: the gates get the game's own race
+        // ponytail: Vice City has no DRAW_MARKER: the gates get the game's own race
         // markers in the race rework; until then they are not drawn
         (void)r, (void)gr, (void)b, (void)a;
     }

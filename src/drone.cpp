@@ -91,7 +91,7 @@ constexpr float kMaxVisualRpm = 900.0f;
 
 // Candidate drone models, tried in order; the one whose size fits best wins
 // (the log lists which exist). Override with [Drone] Model= in ViceCityFPV.ini.
-// GTA VI's race drones (vehicles, the Planes archive): dzy200 is the one the
+// Vice City's race drones (vehicles, the Planes archive): dzy200 is the one the
 // drone races seat the player in.
 const char *const kPropCandidates[] = {"dzy200", "dzy80"};
 
@@ -257,7 +257,7 @@ void draw_leds(const fpv_frame &frame, float reach, bool fpv_view) {
         float w[3];
         quat_rotate(frame.rotation, local, w);
         const float p[3] = {frame.position[0] + w[0], frame.position[1] + w[1], frame.position[2] + w[2]};
-        // ponytail: no LED dots: GTA VI has no DRAW_MARKER; the mod can draw them with its own graphics later
+        // ponytail: no LED dots: Vice City has no DRAW_MARKER; the mod can draw them with its own graphics later
         (void)fpv_view;
         // 6 cm below the drone, so the light reaches the ground without
         // burning the frame white.
@@ -407,7 +407,7 @@ void apply_camera(const fpv_camera &c, bool fpv_view) {
 shv::Vec3 ped_position() { return ENTITY::GET_ENTITY_COORDS(g_ped, true); }
 
 // While flying the player stands still and unhurt; the game's input is held
-// back every frame in tick() (GTA VI has no SET_PLAYER_CONTROL).
+// back every frame in tick() (Vice City has no SET_PLAYER_CONTROL).
 void hold_player(bool hold) {
     ENTITY::FREEZE_ENTITY_POSITION(g_ped, hold);
     ENTITY::SET_ENTITY_INVINCIBLE(g_ped, hold);
@@ -438,7 +438,7 @@ void start() {
     g_player = PLAYER::GET_PLAYER_INDEX();
     g_ped = PLAYER::PLAYER_PED_ID();
     shv::Vec3 p = ped_position();
-    float heading = ENTITY::GET_ENTITY_HEADING(g_ped);  // radians in GTA VI
+    float heading = ENTITY::GET_ENTITY_HEADING(g_ped);  // radians in Vice City
 
     // Two metres in front of the player, resting on whatever is there.
     world::ignore_entity(g_ped);
@@ -663,7 +663,7 @@ void tick() {
 
     // The game must not read the flight keys (or a pad's d-pad, A and B) as
     // walking, the phone or weapons: ViceHook holds them back this frame.
-    // ponytail: Esc is held back too, and the HUD stays (GTA VI has no
+    // ponytail: Esc is held back too, and the HUD stays (Vice City has no
     // HIDE_HUD_AND_RADAR_THIS_FRAME); the mod's F3 stops the flight.
     blockGameInput(VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV);
 

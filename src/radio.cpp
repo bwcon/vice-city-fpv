@@ -39,7 +39,7 @@ bool key_pressed(int vk) {
 
 }  // namespace
 
-// ponytail: GTA VI has no mobile radio natives in ViceHook's table yet
+// ponytail: Vice City has no mobile radio natives in ViceHook's table yet
 // (SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY and its kin): no radio while flying.
 void start() {}
 void stop() {}

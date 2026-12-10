@@ -91,7 +91,7 @@ void tick(const float pos[3], const float vel[3], float mass_kg) {
     g_next_scan = now + 400;
     (void)mass_kg;
 
-    // The nearest person; out: the ped handle (16 bytes in GTA VI).
+    // The nearest person; out: the ped handle (16 bytes in Vice City).
     Entity e;
     if (!PED::GET_CLOSEST_PED(shv::vec(pos), g_t.look_range, true, true, reinterpret_cast<Any>(&e), false, false,
                               false, false) ||
