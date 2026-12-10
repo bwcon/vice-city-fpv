@@ -129,7 +129,8 @@ Needs MSYS2's MinGW-w64 toolchain, CMake, Ninja and Python 3 with Pillow and
 NumPy (for the OSD font).
 
 ```
-# libfpv (bwcon/libfpv, in a checkout next to this one)
+# libfpv: bwcon/libfpv's sync-1.6.1 branch, in a checkout next to this one
+git clone --recurse-submodules -b sync-1.6.1 https://github.com/bwcon/libfpv ../libfpv
 cmake -S ../libfpv -B ../libfpv/build/win -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/mingw-w64-x86_64.cmake
 cmake --build ../libfpv/build/win
 
