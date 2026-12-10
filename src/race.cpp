@@ -1,4 +1,5 @@
 #include "race.h"
+#include "keys.h"
 
 #include <windows.h>
 
@@ -585,15 +586,15 @@ void tick(const fpv_frame &frame, bool keys) {
     read_settings();
     g_sim_time = frame.sim_time;
     if (keys) {
-        if (key_pressed('N')) toggle_recording();
-        if (key_pressed('L') && !g_recording) cycle();
-        if (g_recording && key_pressed('M')) mark(frame);
-        if (g_recording && key_pressed('E') && !g_track.gates.empty()) {  // the finish: a point to point race
+        if (key_pressed(keys::vk(keys::RaceRecord))) toggle_recording();
+        if (key_pressed(keys::vk(keys::RaceNext)) && !g_recording) cycle();
+        if (g_recording && key_pressed(keys::vk(keys::RaceGate))) mark(frame);
+        if (g_recording && key_pressed(keys::vk(keys::RaceFinish)) && !g_track.gates.empty()) {  // the finish: a point to point race
             mark(frame);
             g_track.point_to_point = true;
             toggle_recording();
         }
-        if (g_recording && key_pressed('U') && !g_track.gates.empty()) g_track.gates.pop_back();
+        if (g_recording && key_pressed(keys::vk(keys::RaceUndo)) && !g_track.gates.empty()) g_track.gates.pop_back();
     }
     const bool on = frame.channels[3 + g_settings.mark_aux] > 0.5f;  // AETR, then AUX1..
     if (g_recording && on && !g_switch_was_on) mark(frame);

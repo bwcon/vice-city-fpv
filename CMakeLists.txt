@@ -34,6 +34,7 @@ set_target_properties(vicecity_fpv_loader PROPERTIES PREFIX "" OUTPUT_NAME "Vice
 # ViceCityFPV.core.dll: the mod itself.
 add_library(vicecity_fpv_core SHARED
   src/core.cpp
+  src/keys.cpp
   src/audio.cpp
   src/drone.cpp
   src/dvr.cpp

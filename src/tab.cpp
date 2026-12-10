@@ -6,6 +6,7 @@
 
 #include "drone.h"
 #include "gear.h"
+#include "keys.h"
 #include "osd.h"
 #include "race.h"
 #include "fpvapi.h"
@@ -131,6 +132,60 @@ void draw_tracks() {
     if (changed || save) race::set_ghost(look, save);
 }
 
+// The hotkeys: click one, then press its new key (Esc cancels).
+void draw_keys() {
+    static int capturing = -1;
+    static std::string message;
+    static bool held[256];
+    if (!ImGui::CollapsingHeader("Keys")) return;
+    for (int i = 0; i < keys::ActionCount; ++i) {
+        const keys::Action a = keys::Action(i);
+        ImGui::PushID(i);
+        const char *shown = capturing == i ? "press a key..." : keys::name(keys::vk(a));
+        if (ImGui::Button(shown, ImVec2(ImGui::GetFontSize() * 8, 0))) {
+            capturing = i;
+            message.clear();
+            for (int k = 0; k < 256; ++k) held[k] = (GetAsyncKeyState(k) & 0x8000) != 0;  // not a press yet
+        }
+        ImGui::SameLine();
+        ImGui::TextUnformatted(keys::label(a));
+        bool blocked = false;
+        if (const char *who = keys::owner(keys::vk(a), &blocked)) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("(also %s)", who);
+        }
+        ImGui::PopID();
+    }
+    if (capturing >= 0) {
+        for (int k = 0x08; k < 0xFF; ++k) {
+            if (k == VK_SHIFT || k == VK_CONTROL || k == VK_MENU || (k >= VK_LSHIFT && k <= VK_RMENU)) continue;
+            const bool down = (GetAsyncKeyState(k) & 0x8000) != 0;
+            const bool pressed = down && !held[k];
+            held[k] = down;
+            if (!pressed) continue;
+            if (k == VK_ESCAPE) {
+                capturing = -1;
+                break;
+            }
+            const char *why = nullptr;
+            if (keys::set(keys::Action(capturing), k, &why)) {
+                message = why ? std::string(keys::name(k)) + " is also " + why : std::string();
+            } else {
+                message = std::string(keys::name(k)) + " belongs to " + (why ? why : "something else") + ": pick another";
+            }
+            capturing = -1;
+            break;
+        }
+    }
+    if (!message.empty()) ImGui::TextDisabled("%s", message.c_str());
+    if (ImGui::Button("Default keys")) {
+        keys::reset();
+        capturing = -1;
+        message.clear();
+    }
+    ImGui::TextDisabled("LarpCity's F2, F6, F7, F9, F10 and ViceHook's Insert and ` cannot be used.");
+}
+
 void draw_status() {
     drone::Status s = drone::status();
     if (s.flying) {
@@ -139,9 +194,15 @@ void draw_status() {
     } else {
         ImGui::Text("Input: %s%s", s.device[0] ? s.device : "keyboard", s.needs_setup ? " (needs setup)" : "");
     }
-    ImGui::TextUnformatted("F3 launch / land   C camera   R respawn   Y move player here   O OSD analog / HD   G goggles   P new props");
-    ImGui::TextUnformatted("Races: N record / save   M or AUX3 mark gate   U undo   E finish here (point to point)"
-                           "   L next race / off");
+    ImGui::Text("%s launch / land   %s camera   %s respawn   %s move player here   %s OSD analog / HD   %s goggles   %s new props",
+                keys::name(keys::vk(keys::Launch)), keys::name(keys::vk(keys::Camera)), keys::name(keys::vk(keys::Respawn)),
+                keys::name(keys::vk(keys::MovePlayer)), keys::name(keys::vk(keys::OsdStyle)),
+                keys::name(keys::vk(keys::Goggles)), keys::name(keys::vk(keys::NewProps)));
+    ImGui::Text("Races: %s record / save   %s or AUX3 mark gate   %s undo   %s finish here (point to point)   %s next race / off",
+                keys::name(keys::vk(keys::RaceRecord)), keys::name(keys::vk(keys::RaceGate)),
+                keys::name(keys::vk(keys::RaceUndo)), keys::name(keys::vk(keys::RaceFinish)),
+                keys::name(keys::vk(keys::RaceNext)));
+    draw_keys();
     int laps = race::laps();
     if (ImGui::SliderInt("laps per race (0 endless)", &laps, 0, 20, "%d", 0)) race::set_laps(laps);
     draw_tracks();

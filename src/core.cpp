@@ -1,7 +1,8 @@
-// GTA V Enhanced FPV drone mode, powered by libfpv. This is ViceCityFPV.core.dll;
+// GTA VI FPV drone mode (LarpCity, ViceHook), powered by libfpv. This is ViceCityFPV.core.dll;
 // the ViceCityFPV.asi loader calls it every script tick and every ReShade frame,
 // and hot-reloads it when a new build is deployed.
 #include "drone.h"
+#include "keys.h"
 #include "lens.h"
 #include "log.h"
 #include "osd.h"
@@ -9,9 +10,6 @@
 #include "tab.h"
 
 namespace {
-
-// LarpCity uses F2, F6, F7 (first person), F9 and F10; Kerosene under LarpCity F4, F5, F8, F11, F12
-constexpr int kToggleKey = VK_F3;
 
 // The first reading of each key is only a baseline (see drone.cpp).
 bool key_pressed(int vk) {
@@ -32,7 +30,7 @@ void tick() {
     tab::tick();
     // Alt+F9 is ShadowPlay's record key (and the DVR presses it): not a toggle.
     bool alt = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
-    if (key_pressed(kToggleKey) && !alt) drone::toggle();
+    if (key_pressed(keys::vk(keys::Launch)) && !alt) drone::toggle();
     drone::tick();
 }
 

@@ -1,4 +1,5 @@
 #include "drone.h"
+#include "keys.h"
 
 #include <windows.h>
 
@@ -667,12 +668,12 @@ void tick() {
     }
     radio::tick(!fpv.fpv_overlay_wants_input());
     if (!fpv.fpv_overlay_wants_input()) {  // otherwise the keys belong to the overlay
-        if (key_pressed('C')) g_view = View((int(g_view) + 1) % int(View::Count));
-        if (key_pressed('R')) respawn();
-        if (key_pressed('O')) fpvapi::toggle_osd_style();
-        if (key_pressed('G')) lens::toggle_goggles();
-        if (key_pressed('P') && fpv.fpv_drone_replace_props) fpv.fpv_drone_replace_props(g_drone);
-        if (key_pressed('Y')) {
+        if (key_pressed(keys::vk(keys::Camera))) g_view = View((int(g_view) + 1) % int(View::Count));
+        if (key_pressed(keys::vk(keys::Respawn))) respawn();
+        if (key_pressed(keys::vk(keys::OsdStyle))) fpvapi::toggle_osd_style();
+        if (key_pressed(keys::vk(keys::Goggles))) lens::toggle_goggles();
+        if (key_pressed(keys::vk(keys::NewProps)) && fpv.fpv_drone_replace_props) fpv.fpv_drone_replace_props(g_drone);
+        if (key_pressed(keys::vk(keys::MovePlayer))) {
             move_player_here();
             return;
         }
