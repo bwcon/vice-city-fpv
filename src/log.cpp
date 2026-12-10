@@ -15,7 +15,10 @@ std::string mod_dir() {
     char path[MAX_PATH];
     DWORD n = GetModuleFileNameA(self, path, MAX_PATH);
     std::string p(path, n);
-    return p.substr(0, p.find_last_of("\\/"));
+    std::string dir = p.substr(0, p.find_last_of("\\/"));
+    // the loader (ViceCityFPV.asi) is in mods, the core in mods\ViceCityFPV
+    std::string last = dir.substr(dir.find_last_of("\\/") + 1);
+    return lstrcmpiA(last.c_str(), "ViceCityFPV") == 0 ? dir : dir + "\\ViceCityFPV";
 }
 
 void write(const char *fmt, ...) {
@@ -24,6 +27,7 @@ void write(const char *fmt, ...) {
     // loader starts it afresh.
     static FILE *file = [] {
 #ifndef FPVLOG_APPEND
+        CreateDirectoryA(mod_dir().c_str(), nullptr);  // mods\\ViceCityFPV, on a first run
         if (FILE *f = std::fopen((mod_dir() + "\\ViceCityFPV.log").c_str(), "w")) std::fclose(f);
 #endif
         return std::fopen((mod_dir() + "\\ViceCityFPV.log").c_str(), "a");

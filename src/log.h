@@ -4,8 +4,9 @@
 
 namespace fpvlog {
 
-// The mod's folder: where ViceCityFPV.asi is (LarpCity's mods folder), with
-// its ini, log, data and libfpv.dll. The game's own folder is elsewhere.
+// The mod's folder, mods\ViceCityFPV beside ViceCityFPV.asi: the core, its
+// ini, log, data and libfpv.dll. (LarpCity loads every .dll directly in mods
+// as a mod of its own, and none in its subfolders.)
 std::string mod_dir();
 
 // Appends a timestamped line to ViceCityFPV.log in the mod's folder.

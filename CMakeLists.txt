@@ -70,18 +70,29 @@ endforeach()
 
 # Copies the mod into the game folder. The running game hot-reloads the core;
 # the loader and libfpv.dll are locked while it runs and only change rarely.
-# Copies the mod into LarpCity: the plugins and libfpv go in mods (ViceHook
-# loads the .asi), the lens effect in ReShade's folders under bin. The
-# running game hot-reloads the core; the loader and libfpv.dll are locked
-# while it runs and only change rarely.
-add_custom_target(deploy
-  COMMAND ${CMAKE_COMMAND} -E echo "deploying to ${LARPCITY_DIR}"
-  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:vicecity_fpv_core> "${LARPCITY_DIR}/mods/"
-  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/shaders/ViceCityFPV_Lens.fx" "${LARPCITY_DIR}/bin/reshade-shaders/Shaders/"
-  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/shaders/ViceCityFPV_Bezel.png" "${LARPCITY_DIR}/bin/reshade-shaders/Textures/"
-  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:vicecity_fpv_loader> "${LARPCITY_DIR}/mods/" || ${CMAKE_COMMAND} -E echo "loader in use, kept the running one"
-  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${LIBFPV_DLL}" "${LARPCITY_DIR}/mods/" || ${CMAKE_COMMAND} -E echo "libfpv.dll in use, kept the running one"
+# The mod as it goes into LarpCity's folder (build/install, copied by hand or
+# by `deploy`): ViceCityFPV.asi in mods, where ViceHook loads it; the core and
+# libfpv.dll in mods\ViceCityFPV, because LarpCity loads every .dll directly
+# in mods as a mod of its own; the lens effect in ReShade's folders under bin.
+set(INSTALL_TREE "${CMAKE_BINARY_DIR}/install")
+add_custom_target(package
+  COMMAND ${CMAKE_COMMAND} -E make_directory "${INSTALL_TREE}/mods/ViceCityFPV"
+          "${INSTALL_TREE}/bin/reshade-shaders/Shaders" "${INSTALL_TREE}/bin/reshade-shaders/Textures"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:vicecity_fpv_loader> "${INSTALL_TREE}/mods/"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:vicecity_fpv_core> "${INSTALL_TREE}/mods/ViceCityFPV/"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${LIBFPV_DLL}" "${INSTALL_TREE}/mods/ViceCityFPV/"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/shaders/ViceCityFPV_Lens.fx"
+          "${INSTALL_TREE}/bin/reshade-shaders/Shaders/"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/shaders/ViceCityFPV_Bezel.png"
+          "${INSTALL_TREE}/bin/reshade-shaders/Textures/"
   DEPENDS vicecity_fpv_loader vicecity_fpv_core
+  VERBATIM)
+
+# Copies build/install into LarpCity. The running game hot-reloads the core;
+# the loader and libfpv.dll are locked while it runs and only change rarely.
+add_custom_target(deploy
+  COMMAND ${CMAKE_COMMAND} -E copy_directory "${INSTALL_TREE}" "${LARPCITY_DIR}"
+  DEPENDS package
   VERBATIM)
 if(NOT LARPCITY_DIR)
   message(STATUS "LARPCITY_DIR not set: the deploy target needs it")
