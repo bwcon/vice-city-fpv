@@ -10,7 +10,8 @@
 
 namespace {
 
-constexpr int kToggleKey = VK_F7;  // F9 and F10 are LarpCity's, F5 Kerosene's
+// LarpCity uses F2, F6, F7 (first person), F9 and F10; Kerosene under LarpCity F4, F5, F8, F11, F12
+constexpr int kToggleKey = VK_F3;
 
 // The first reading of each key is only a baseline (see drone.cpp).
 bool key_pressed(int vk) {

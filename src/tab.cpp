@@ -139,7 +139,7 @@ void draw_status() {
     } else {
         ImGui::Text("Input: %s%s", s.device[0] ? s.device : "keyboard", s.needs_setup ? " (needs setup)" : "");
     }
-    ImGui::TextUnformatted("F7 launch / land   C camera   R respawn   Y move player here   O OSD analog / HD   G goggles   P new props");
+    ImGui::TextUnformatted("F3 launch / land   C camera   R respawn   Y move player here   O OSD analog / HD   G goggles   P new props");
     ImGui::TextUnformatted("Races: N record / save   M or AUX3 mark gate   U undo   E finish here (point to point)"
                            "   L next race / off");
     int laps = race::laps();
@@ -199,7 +199,7 @@ void draw_status() {
 void draw(api::effect_runtime *runtime) {
     g_last_draw = GetTickCount() | 1;
     if (!fpvapi::loaded()) {
-        ImGui::TextUnformatted(g_load_requested ? "Loading libfpv..." : "libfpv loads on the first F7, or here.");
+        ImGui::TextUnformatted(g_load_requested ? "Loading libfpv..." : "libfpv loads on the first F3, or here.");
         if (!g_load_requested && ImGui::Button("Load libfpv", ImVec2(0, 0))) g_load_requested = true;
         return;
     }
