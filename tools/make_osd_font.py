@@ -30,12 +30,18 @@ CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ !%'()*+,-./:;<=>?#"
 SS = 4  # supersampling
 
 
+FONT_WEIGHT = None  # a variable font's weight (--font PATH@WEIGHT)
+FONT_CREDIT = ("Tilt Neon by Andy Clymer (SIL Open Font\n"
+               "    License 1.1, TiltNeon-OFL.txt)")
+
+
 def font(px):
     f = ImageFont.truetype(FONT, px)
-    try:
-        f.set_variation_by_name("Bold Condensed")
-    except Exception:
-        pass
+    if FONT_WEIGHT:
+        try:
+            f.set_variation_by_axes([FONT_WEIGHT])
+        except Exception:
+            pass
     return f
 
 
@@ -495,8 +501,7 @@ Other files:
       glyphs, logo and a sample OSD line
 
 Credits and sources:
-  Letters, digits and punctuation: Tilt Neon by Andy Clymer (SIL Open Font
-    License 1.1, TiltNeon-OFL.txt).
+  Letters, digits and punctuation: {font_credit}.
   Logo lettering (glyphs 160 to 255): Yellowtail by Astigmatic (Apache
     License 2.0, Yellowtail-LICENSE.txt).
   Icons and symbols: {base}, recoloured; {icons}.
@@ -548,7 +553,7 @@ def write_package(sheets, pkg_dir, name, icons_path, base, extra=""):
     icons = (f"16 icons from the AI-generated sheet {os.path.basename(icons_path)} (bwcon)" if icons_path
              else "no icons replaced") + extra
     with open(os.path.join(pkg_dir, "README.txt"), "w", encoding="utf-8") as f:
-        f.write(README.format(name=name, icons=icons, base=base,
+        f.write(README.format(name=name, font_credit=FONT_CREDIT, icons=icons, base=base,
                               licence=SNEAKY_LICENCE if "SNEAKY" in base.upper() else ""))
     print("PACKAGE", pkg_dir)
 
@@ -563,6 +568,13 @@ if __name__ == "__main__":
     # In a map, cell@90=slot turns the icon 90 degrees counterclockwise first, cell!=slot
     # draws it in HUD cyan even with --colour, and cell=slot+slot spreads it over two cells.
     # --package <dir> also writes a shareable package (msp-osd .bin, sheets, README) to <dir>/<name>.
+    # --font PATH[@WEIGHT] "CREDIT": the letters' font (and a variable font's
+    # weight), and its line in the package's README
+    if "--font" in sys.argv:
+        i = sys.argv.index("--font")
+        path, _, weight = sys.argv[i + 1].partition("@")
+        FONT, FONT_WEIGHT, FONT_CREDIT = path, (int(weight) if weight else None), sys.argv[i + 2]
+        del sys.argv[i:i + 3]
     colour = "--colour" in sys.argv
     sys.argv = [a for a in sys.argv if a != "--colour"]
     pkg_root = arrows = None

@@ -104,6 +104,17 @@ add_custom_target(package
           --package "${INSTALL_TREE}/mods/ViceCityFPV/fonts"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/assets/osd/fonts/TiltNeon-OFL.txt"
           "${CMAKE_SOURCE_DIR}/assets/osd/fonts/Yellowtail-LICENSE.txt" "${INSTALL_TREE}/mods/ViceCityFPV/fonts/VICE_CITY_NEON/"
+  # an Art Deco look: Oswald SemiBold letters, the same icons and logo
+  COMMAND Python3::Interpreter -I "${CMAKE_SOURCE_DIR}/tools/make_osd_font.py" "${OSD_FONT_BASE}"
+          "${CMAKE_BINARY_DIR}/osd-font/VICE_CITY_DECO"
+          "${CMAKE_BINARY_DIR}/osd-font/preview-deco.png" "${CMAKE_SOURCE_DIR}/assets/osd/OSD Icon Sheet 1.jpeg" -
+          --more "${CMAKE_SOURCE_DIR}/assets/osd/OSD Icon Sheet 2.jpeg" "${OSD_ARROWS}"
+          --more "${CMAKE_SOURCE_DIR}/assets/osd/OSD Icon Sheet 3.jpeg" "${OSD_SYMBOLS}"
+          --font "${CMAKE_SOURCE_DIR}/assets/osd/fonts/Oswald[wght].ttf@600"
+          "Oswald by Vernon Adams and the Oswald Project Authors (SIL Open Font License 1.1, Oswald-OFL.txt)"
+          --package "${INSTALL_TREE}/mods/ViceCityFPV/fonts"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/assets/osd/fonts/Oswald-OFL.txt"
+          "${CMAKE_SOURCE_DIR}/assets/osd/fonts/Yellowtail-LICENSE.txt" "${INSTALL_TREE}/mods/ViceCityFPV/fonts/VICE_CITY_DECO/"
   DEPENDS vicecity_fpv_loader vicecity_fpv_core
   VERBATIM)
 
