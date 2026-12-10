@@ -345,7 +345,9 @@ bool key_pressed(int vk) {
     bool pressed = seen[vk] && down && !was_down[vk];
     was_down[vk] = down;
     seen[vk] = true;
-    return pressed;
+    bool vh = keys::take_press(vk);  // ViceHook's events: a second source
+    if (vh && !pressed) fpvlog::write("key %s: seen by ViceHook only", keys::name(vk));
+    return pressed || vh;
 }
 
 // The FPV camera rides a few cm above the road: a fixed near plane cuts the

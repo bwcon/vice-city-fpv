@@ -36,4 +36,14 @@ const char *name(int vk);
 // Kerosene's defaults under LarpCity (allowed, but they clash).
 const char *owner(int vk, bool *blocked);
 
+// ViceHook's own key events, a second source next to GetAsyncKeyState (which
+// once missed F3 mid-flight with other mods loaded, 2026-12-10).
+// listen(): script fiber, once per core load; forget() before it unloads.
+void listen();
+void forget();
+// A press of vk that ViceHook reported since the last end_tick, taken once.
+bool take_press(int vk);
+// Script fiber, end of every tick: unclaimed presses expire.
+void end_tick();
+
 }  // namespace keys

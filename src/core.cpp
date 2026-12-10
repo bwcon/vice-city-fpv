@@ -13,13 +13,16 @@
 namespace {
 
 // The first reading of each key is only a baseline (see drone.cpp).
+// ViceHook's key events count too (keys::take_press).
 bool key_pressed(int vk) {
     static bool was_down[256], seen[256];
     bool down = (GetAsyncKeyState(vk) & 0x8000) != 0;
     bool pressed = seen[vk] && down && !was_down[vk];
     was_down[vk] = down;
     seen[vk] = true;
-    return pressed;
+    bool vh = keys::take_press(vk);
+    if (vh && !pressed) fpvlog::write("key %s: seen by ViceHook only", keys::name(vk));
+    return pressed || vh;
 }
 
 void tick() {
@@ -27,13 +30,18 @@ void tick() {
     if (first) {
         first = false;
         fpvlog::write("first script tick");
+        keys::listen();
     }
     tab::tick();
     fpvapi::remember_font();
     // Alt+F9 is ShadowPlay's record key (and the DVR presses it): not a toggle.
     bool alt = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
-    if (key_pressed(keys::vk(keys::Launch)) && !alt) drone::toggle();
+    if (key_pressed(keys::vk(keys::Launch)) && !alt) {
+        fpvlog::write("%s pressed: %s", keys::name(keys::vk(keys::Launch)), drone::active() ? "landing" : "launching");
+        drone::toggle();
+    }
     drone::tick();
+    keys::end_tick();
 }
 
 }  // namespace
@@ -65,6 +73,7 @@ extern "C" __declspec(dllexport) void vicecity_fpv_core_release_device(reshade::
 // Called before the loader unloads this core: leave nothing pointing into it.
 extern "C" __declspec(dllexport) void vicecity_fpv_core_unload() {
     if (drone::active()) drone::toggle();
+    keys::forget();
     render::release_all();
     fpvlog::write("core unloaded");
 }

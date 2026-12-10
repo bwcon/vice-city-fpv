@@ -8,6 +8,7 @@
 #include <string>
 
 #include "log.h"
+#include "shv.h"
 
 namespace keys {
 namespace {
@@ -150,6 +151,36 @@ const char *owner(int vk, bool *blocked) {
         case VK_F12: return "Kerosene (first person, by default)";
     }
     return nullptr;
+}
+
+namespace {
+bool g_vh_press[256];
+bool g_listening = false;
+void on_key(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) {
+    if (key < 256 && !isUpNow && !wasDownBefore) g_vh_press[key] = true;
+}
+}  // namespace
+
+void listen() {
+    if (g_listening) return;
+    keyboardHandlerRegister(&on_key);
+    g_listening = true;
+}
+
+void forget() {
+    if (!g_listening) return;
+    keyboardHandlerUnregister(&on_key);
+    g_listening = false;
+}
+
+bool take_press(int vk) {
+    if (vk <= 0 || vk >= 256 || !g_vh_press[vk]) return false;
+    g_vh_press[vk] = false;
+    return true;
+}
+
+void end_tick() {
+    for (bool &p : g_vh_press) p = false;
 }
 
 }  // namespace keys

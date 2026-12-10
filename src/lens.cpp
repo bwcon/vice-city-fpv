@@ -67,9 +67,10 @@ void find(api::effect_runtime *runtime) {
 // [View] LensEffect in ViceCityFPV.ini: the ReShade effect (fisheye, analog
 // noise, goggles bezel) on or off. Off by default: under LarpCity, the first
 // frame that ran it crashed in the GPU driver's Present (behind Streamline
-// and frame generation), 2026-12-10.
+// and frame generation), 2026-12-10. Switching the technique in ReShade's
+// own list while flying changes it (remember_toggle).
+int wanted = -1;
 bool lens_wanted() {
-    static int wanted = -1;
     if (wanted < 0) {
         const std::string ini = fpvlog::mod_dir() + "\\ViceCityFPV.ini";
         wanted = GetPrivateProfileIntA("View", "LensEffect", -1, ini.c_str());
@@ -82,11 +83,27 @@ bool lens_wanted() {
     return wanted != 0;
 }
 
+// The technique last set here: a different state means the player switched
+// it in ReShade, which then becomes [View] LensEffect.
+int g_set_state = -1;
+
+void remember_toggle(api::effect_runtime *runtime) {
+    if (!g_technique.handle || g_set_state < 0) return;
+    const int now = runtime->get_technique_state(g_technique) ? 1 : 0;
+    if (now == g_set_state) return;
+    wanted = now;
+    g_set_state = now;
+    WritePrivateProfileStringA("View", "LensEffect", now ? "1" : "0", (fpvlog::mod_dir() + "\\ViceCityFPV.ini").c_str());
+    fpvlog::write("lens: switched %s in ReShade, kept in [View] LensEffect", now ? "on" : "off");
+}
+
 // The technique runs only while the drone flies in the FPV view, and only
 // when LensEffect allows it; it is never saved in the preset (no
 // save_current_preset), so the player's own ReShade setup is left alone.
 void set_enabled(api::effect_runtime *runtime, bool on) {
-    if (!g_technique.handle || runtime->get_technique_state(g_technique) == on) return;
+    if (!g_technique.handle) return;
+    g_set_state = on ? 1 : 0;
+    if (runtime->get_technique_state(g_technique) == on) return;
     runtime->set_technique_state(g_technique, on);
     fpvlog::write("lens: effect %s", on ? "on" : "off");
     if (on && !g_found) g_refind = 30;
@@ -132,6 +149,7 @@ void sync_fov(api::effect_runtime *rt) {
 void begin_effects(api::effect_runtime *runtime) {
     if (runtime != g_runtime || (g_refind > 0 && --g_refind == 0)) find(runtime);
     drone::LensState s = drone::lens_state();
+    if (s.active) remember_toggle(runtime);  // outside the flight the mod keeps it off
     set_enabled(runtime, s.active && lens_wanted());
     if (!g_found) {
         render::set_bezel(false);  // nothing draws it
