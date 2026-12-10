@@ -173,9 +173,16 @@ void forget() {
     g_listening = false;
 }
 
-bool take_press(int vk) {
-    if (vk <= 0 || vk >= 256 || !g_vh_press[vk]) return false;
+bool merge_press(int vk, bool seen) {
+    static DWORD last[256];  // when this key last counted
+    if (vk <= 0 || vk >= 256) return seen;
+    const bool vh = g_vh_press[vk];
     g_vh_press[vk] = false;
+    const DWORD now = GetTickCount();
+    if (!seen && !vh) return false;
+    if (now - last[vk] < 250) return false;  // the other source's copy of a press just counted
+    if (vh && !seen) fpvlog::write("key %s: seen by ViceHook only", name(vk));
+    last[vk] = now;
     return true;
 }
 

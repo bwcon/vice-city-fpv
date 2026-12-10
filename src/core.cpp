@@ -20,9 +20,7 @@ bool key_pressed(int vk) {
     bool pressed = seen[vk] && down && !was_down[vk];
     was_down[vk] = down;
     seen[vk] = true;
-    bool vh = keys::take_press(vk);
-    if (vh && !pressed) fpvlog::write("key %s: seen by ViceHook only", keys::name(vk));
-    return pressed || vh;
+    return keys::merge_press(vk, pressed);  // ViceHook's events: a second source
 }
 
 void tick() {

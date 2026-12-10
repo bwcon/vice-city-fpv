@@ -41,8 +41,9 @@ const char *owner(int vk, bool *blocked);
 // listen(): script fiber, once per core load; forget() before it unloads.
 void listen();
 void forget();
-// A press of vk that ViceHook reported since the last end_tick, taken once.
-bool take_press(int vk);
+// One press of vk from either source: `seen` is GetAsyncKeyState's edge this
+// tick. ViceHook's report of the same press, a tick early or late, counts once.
+bool merge_press(int vk, bool seen);
 // Script fiber, end of every tick: unclaimed presses expire.
 void end_tick();
 
