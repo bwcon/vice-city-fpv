@@ -67,3 +67,30 @@ exactly. Only put commands there that you want to run at once.
    the mod moves its own drone) still counts the gates.
 3. Then the takeover: libfpv flies the race drone, and the game keeps its
    race.
+
+## The game's own drone HUD and cockpit gauges
+
+In the game's drone mode, the minimap gives way to an altimeter, and the
+cockpits of aircraft show live gauges. Both most likely read the vehicle
+the player sits in. So the likeliest way to get them for the mod's drone is
+the takeover idea: the player sits in a dzy200, and libfpv moves that
+vehicle. The HUD and gauges then show the drone's own height and speed,
+with no drawing of our own.
+
+Tests, one at a time, with the game saved first:
+
+1. **What switches the HUD:** stand by a drone race start, type
+   `trace count 10`, and start the race. Look in `ViceTrace.log` for HUD,
+   MAP or radar natives. `_SET_RADAR_CONFIG_TYPE` (0x6E0415B22141DB98) is
+   the first suspect, and `_SET_SHOW_MINIMAP_OVERRIDE` (0xA1EA197B49682366)
+   the second.
+2. **Call it by hand:** while the mod's drone flies, try that native from
+   the console with each value the trace showed (`call 0xHASH ...` for a
+   native ViceHook has no name for). Check whether the altimeter appears,
+   and whether it reads the drone's height or the player's.
+3. **Seated test:** spawn a dzy200 (`spawn vehicle KEY` with dzy200's key),
+   then `SET_PED_INTO_VEHICLE me $1 -1`. Check whether the drone HUD comes up
+   by itself.
+4. **Cockpit gauges:** sit in a plane's cockpit in first person and run
+   `trace count 10` while the gauges move. The natives found there tell
+   whether the gauges are live data the mod can feed.
