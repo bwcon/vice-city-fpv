@@ -657,7 +657,7 @@ void tick() {
     // The game must not read the flight keys (or a pad's d-pad, A and B) as
     // walking, the phone or weapons: ViceHook holds them back this frame.
     // ponytail: Esc is held back too, and the HUD stays (GTA VI has no
-    // HIDE_HUD_AND_RADAR_THIS_FRAME); the mod's F7 stops the flight.
+    // HIDE_HUD_AND_RADAR_THIS_FRAME); the mod's F3 stops the flight.
     blockGameInput(VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV);
 
     if (ENTITY::IS_ENTITY_DEAD(g_ped)) {
