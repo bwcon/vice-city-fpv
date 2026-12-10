@@ -26,7 +26,7 @@ LOGO_TEXT = "Vice City FPV"
 # The boot logo as art (tools/cutout.py's transparent PNG); without it,
 # LOGO_TEXT in LOGO_FONT.
 LOGO_IMAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "osd", "boot-logo.png")
-CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ !%'()*+,-./:;<=>?#"
+CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ !%'()*+,-./:;<=>?#\"&@[\\]^_"
 SS = 4  # supersampling
 
 
@@ -276,12 +276,75 @@ def draw_char(ch, w, h):
     return outlined(cell, TEXT, max(1, w // 18))
 
 
+# A Betaflight .mcm base: its 12 x 18 pixel art scaled up shows every pixel
+# step. smooth() rounds those steps off (set when the base is an .mcm).
+SMOOTH_BASE = False
+
+
+def smooth(mask):
+    """Blur the pixel art at 4x and cut it at half, then scale back: the
+    steps of the 12 x 18 original become rounded, antialiased edges."""
+    w, h = mask.size
+    big = mask.resize((w * 4, h * 4), Image.NEAREST)
+    pixel = w * 4 / 12  # one .mcm pixel at 4x
+    big = big.filter(ImageFilter.GaussianBlur(pixel * 0.45)).point(lambda v: 255 if v >= 110 else 0)
+    return big.resize((w, h), Image.LANCZOS)
+
+
+# Betaflight's unit and compass glyphs, drawn in FONT (one or two lines per
+# cell, as Betaflight stacks them): the base font's pixel letters look out of
+# place next to smooth text.
+UNITS = {0x06: ["V"], 0x07: ["mA", "h"], 0x0C: ["M"], 0x0D: ["\u00b0F"], 0x0E: ["\u00b0C"],
+         0x0F: ["FT"], 0x7D: ["KM"], 0x7E: ["MI"], 0x99: ["FT", "S"], 0x9A: ["A"],
+         0x9D: ["MP", "H"], 0x9E: ["KM", "H"], 0x9F: ["M", "S"],
+         0x18: ["N"], 0x19: ["S"], 0x1A: ["E"], 0x1B: ["W"]}
+
+
+def text_mask(text, box_w, box_h):
+    """text in FONT, cropped to its ink and fitted inside box_w x box_h
+    (supersampled pixels), keeping its shape unless it is too wide."""
+    f = font(box_h * 3)
+    d = ImageDraw.Draw(Image.new("L", (1, 1)))
+    l, t, r, b = d.textbbox((0, 0), text, font=f)
+    img = Image.new("L", (r - l + 4, b - t + 4), 0)
+    ImageDraw.Draw(img).text((2 - l, 2 - t), text, font=f, fill=255)
+    img = img.crop(img.getbbox() or (0, 0, 1, 1))
+    k = min(box_w / img.width, box_h / img.height)
+    return img.resize((max(1, round(img.width * k)), max(1, round(img.height * k))), Image.LANCZOS)
+
+
+def draw_unit(lines, w, h, bold=False, letter=False):
+    """A unit's text in the icon colour, as Betaflight lays units out: one
+    line sits low in the cell like a small capital, two lines stack over and
+    under a rule. letter: a compass letter, as tall as the font's capitals."""
+    W, H = w * SS, h * SS
+    big = Image.new("L", (W, H), 0)
+    if letter:
+        top, cap = cap_band(h)
+        boxes = [(top * SS, cap * SS)]
+    elif len(lines) == 1:
+        boxes = [(H * 0.42, H * 0.40)]
+    else:
+        boxes = [(H * 0.10, H * 0.34), (H * 0.56, H * 0.34)]
+        ImageDraw.Draw(big).rectangle([W * 0.15, H * 0.485, W * 0.85, H * 0.485 + SS * 1.2], fill=255)
+    for text, (y, bh) in zip(lines, boxes):
+        m = text_mask(text, int(W * 0.9), int(bh))
+        big.paste(m, ((W - m.width) // 2, int(y + (bh - m.height) / 2 if letter else y + bh - m.height)), m)
+    if bold:
+        big = big.filter(ImageFilter.MaxFilter(3))
+    cell = Image.new("RGBA", (w, h), (255, 255, 255, 0))
+    cell.putalpha(big.resize((w, h), Image.LANCZOS))
+    return outlined(cell, ICON, max(1, w // 18))
+
+
 def recolour(cell, bold=False):
     """Base icon: keep its shape (bright pixels), new colour, dark outline.
     Brightness is the brightest channel, so a red glyph (SNEAKY's N) is not dimmed."""
     px = np.asarray(cell, dtype=np.float32)
     lum = px[..., :3].max(axis=2) / 255 * (px[..., 3] / 255)
     mask = Image.fromarray(np.clip(lum * 1.4 * 255, 0, 255).astype(np.uint8))
+    if SMOOTH_BASE:
+        mask = smooth(mask)
     if bold:
         mask = mask.filter(ImageFilter.MaxFilter(3))
     rgba = Image.new("RGBA", cell.size, (255, 255, 255, 0))
@@ -445,6 +508,8 @@ def build(sheet_path, out_path, new_icons=None, arrows=None):
         elif g in new_icons:
             icon, part, parts = new_icons[g]  # drawn across `parts` cells, this is cell `part`
             glyph = draw_icon(icon, gw * parts, gh, gw).crop((part * gw, 0, (part + 1) * gw, gh))
+        elif g in UNITS:
+            glyph = draw_unit(UNITS[g], gw, gh, bold=g == 0x18, letter=0x18 <= g <= 0x1B)
         elif ch in CHARS and ch != " ":
             glyph = draw_char(ch, gw, gh)
         else:
@@ -627,6 +692,7 @@ if __name__ == "__main__":
     for kind, (gw, gh) in {"SD": (36, 54), "HD": (24, 36), "O3": (26, 39)}.items():
         # A Betaflight .mcm base (GPL, from Betaflight Configurator) is shared freely;
         # a community font folder's own licence decides whether the result can be.
+        SMOOTH_BASE = base_dir.endswith(".mcm")
         src = [mcm_sheet(base_dir, gw, gh)] if base_dir.endswith(".mcm") else             glob.glob(os.path.join(base_dir, f"*_{kind}.png"))
         if src:
             sheets[kind] = build(src[0], os.path.join(out_dir, f"{name}_{kind}.png"), icons, arrows)
