@@ -1,8 +1,8 @@
 # Working out the drone races
 
-Goal: learn how the game runs a drone race (its drone, gates, timing,
-results), so the mod can fly the race drone with libfpv and reuse the
-race framework for its own checkpoint races.
+Goal: learn how the game runs a drone race: its drone, gates, timing and
+results. Then the mod can fly the race drone with libfpv, and reuse the race
+framework for its own checkpoint races.
 
 The mod's race watcher logs the basics on its own. ViceHook 0.4.0's console
 and native tracer show what the race script does. Use a save with drone
