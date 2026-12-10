@@ -43,6 +43,7 @@ add_library(vicecity_fpv_core SHARED
   src/lens.cpp
   src/world.cpp
   src/osd.cpp
+  src/peds.cpp
   src/race.cpp
   src/radio.cpp
   src/render.cpp
@@ -106,3 +107,8 @@ add_custom_target(deploy
 if(NOT LARPCITY_DIR)
   message(STATUS "LARPCITY_DIR not set: the deploy target needs it")
 endif()
+
+# The pedestrian hit maths against LarpFPV's published numbers.
+enable_testing()
+add_executable(peds_check tests/peds_check.cpp)
+add_test(NAME peds_check COMMAND peds_check)

@@ -17,6 +17,7 @@
 #include "fpvapi.h"
 #include "gear.h"
 #include "lens.h"
+#include "peds.h"
 #include "log.h"
 #include "race.h"
 #include "radio.h"
@@ -507,6 +508,7 @@ void stop() {
     delete_prop();
     gear::stop(g_ped);
     race::stop();
+    peds::stop();
     publish_osd(nullptr, false);
     hold_player(false);
     if (g_drone) {
@@ -721,9 +723,13 @@ void tick() {
     g_was_armed = armed;
     publish_status(true);
 
+    // the drone's weight, for how hard it hits people (500 g without the call)
+    const float mass = fpv.fpv_drone_mass ? fpv.fpv_drone_mass(g_drone) : 0.5f;
+    peds::tick(frame.position, frame.velocity, mass);
     for (uint32_t i = 0; i < frame.impact_count && i < FPV_MAX_IMPACTS; ++i) {
         const fpv_impact &im = frame.impacts[i];
         if (im.speed < 1.0f) continue;  // resting contact
+        peds::on_impact(im.object_id, mass);
         fpvlog::write("impact at %.2f %.2f %.2f n %.2f %.2f %.2f speed %.1f impulse %.2f motor %d object %08x",
                       im.position[0], im.position[1], im.position[2], im.normal[0], im.normal[1], im.normal[2], im.speed,
                       im.impulse, int(im.motor_index), im.object_id);
