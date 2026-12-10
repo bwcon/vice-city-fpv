@@ -1,5 +1,7 @@
 # Vice City FPV - libfpv for LarpCity
 
+![Vice City FPV](docs/logo.jpg)
+
 Fly an FPV drone through Vice City with your own radio. Press F3 and a quad
 launches from the street in front of you. The drone runs on
 [libfpv](https://github.com/hammerill/libfpv), which embeds real Betaflight
