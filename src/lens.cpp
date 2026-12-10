@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <string>
 
 #include "drone.h"
 #include "fpvapi.h"
@@ -63,14 +64,32 @@ void find(api::effect_runtime *runtime) {
     }
 }
 
-// Always enabled; Active = 0 passes the image through outside the FPV view.
-// A technique switched off gets saved in the preset as disabled, and with
-// "load only enabled effects" ReShade then skips the effect on the next
-// start, where neither its menu nor this add-on can see it.
-void keep_enabled(api::effect_runtime *runtime) {
-    if (!g_technique.handle || runtime->get_technique_state(g_technique)) return;
-    runtime->set_technique_state(g_technique, true);
-    if (!g_found) g_refind = 30;
+// [View] LensEffect in ViceCityFPV.ini: the ReShade effect (fisheye, analog
+// noise, goggles bezel) on or off. Off by default: under LarpCity, the first
+// frame that ran it crashed in the GPU driver's Present (behind Streamline
+// and frame generation), 2026-12-10.
+bool lens_wanted() {
+    static int wanted = -1;
+    if (wanted < 0) {
+        const std::string ini = fpvlog::mod_dir() + "\\ViceCityFPV.ini";
+        wanted = GetPrivateProfileIntA("View", "LensEffect", -1, ini.c_str());
+        if (wanted < 0) {
+            WritePrivateProfileStringA("View", "LensEffect", "0", ini.c_str());
+            wanted = 0;
+        }
+        fpvlog::write("lens: the ReShade effect is %s ([View] LensEffect)", wanted ? "on" : "off");
+    }
+    return wanted != 0;
+}
+
+// The technique runs only while the drone flies in the FPV view, and only
+// when LensEffect allows it; it is never saved in the preset (no
+// save_current_preset), so the player's own ReShade setup is left alone.
+void set_enabled(api::effect_runtime *runtime, bool on) {
+    if (!g_technique.handle || runtime->get_technique_state(g_technique) == on) return;
+    runtime->set_technique_state(g_technique, on);
+    fpvlog::write("lens: effect %s", on ? "on" : "off");
+    if (on && !g_found) g_refind = 30;
 }
 
 void set(api::effect_runtime *rt, Var v, float x, float y = 0, size_t count = 1) {
@@ -113,7 +132,7 @@ void sync_fov(api::effect_runtime *rt) {
 void begin_effects(api::effect_runtime *runtime) {
     if (runtime != g_runtime || (g_refind > 0 && --g_refind == 0)) find(runtime);
     drone::LensState s = drone::lens_state();
-    keep_enabled(runtime);
+    set_enabled(runtime, s.active && lens_wanted());
     if (!g_found) {
         render::set_bezel(false);  // nothing draws it
         return;
@@ -122,7 +141,6 @@ void begin_effects(api::effect_runtime *runtime) {
     if (g_toggle_goggles.exchange(false)) {
         goggles = !goggles;
         runtime->set_uniform_value_bool(g_vars[Goggles], &goggles, 1, 0);
-        runtime->save_current_preset();
     }
     render::set_bezel(goggles);
     render::set_bezel_scale(get_float(runtime, BezelSize, 1.0f));
