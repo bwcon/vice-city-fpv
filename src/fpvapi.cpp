@@ -1,5 +1,7 @@
 #include "fpvapi.h"
 
+#include <cstdio>
+
 #include <windows.h>
 
 #include <atomic>
@@ -82,6 +84,21 @@ bool load() {
     else
         cfg.log = &on_fpv_log;
     cfg.log_level = FPV_LOG_INFO;
+    // The pilot's own Betaflight setup (modes, rates, OSD, LEDs...) for every
+    // quad libfpv sets up from now on: mods\ViceCityFPV\defaults.diff.txt,
+    // optional. Quads already set up keep theirs.
+    {
+        std::string text;
+        if (FILE *f = std::fopen((fpvlog::mod_dir() + "\\defaults.diff.txt").c_str(), "rb")) {
+            char buf[4096];
+            for (size_t n; (n = std::fread(buf, 1, sizeof buf, f)) > 0;) text.append(buf, n);
+            std::fclose(f);
+        }
+        if (!text.empty() && fpv.fpv_set_default_betaflight_diff) {
+            fpv.fpv_set_default_betaflight_diff(text.c_str());
+            fpvlog::write("default Betaflight setup for new quads: defaults.diff.txt (%u bytes)", unsigned(text.size()));
+        }
+    }
     fpv_result r = fpv.fpv_global_init(&cfg);
     if (r != FPV_OK && r != FPV_ERROR_ALREADY_INITIALIZED) {
         fpvlog::write("fpv_global_init: %s (%s)", fpv.fpv_result_string(r), fpv.fpv_last_error());
