@@ -44,6 +44,7 @@ add_library(vicecity_fpv_core SHARED
   src/world.cpp
   src/osd.cpp
   src/peds.cpp
+  src/racewatch.cpp
   src/race.cpp
   src/radio.cpp
   src/render.cpp

@@ -7,6 +7,7 @@
 #include "lens.h"
 #include "log.h"
 #include "osd.h"
+#include "racewatch.h"
 #include "render.h"
 #include "tab.h"
 
@@ -34,9 +35,16 @@ void tick() {
     fpvapi::remember_font();
     // Alt+F9 is ShadowPlay's record key (and the DVR presses it): not a toggle.
     bool alt = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
+    // In a drone race the player already flies the game's drone: the mod's own
+    // drone stays in until libfpv can take that one over.
+    const bool racing = !drone::active() && racewatch::tick();
     if (key_pressed(keys::vk(keys::Launch)) && !alt) {
-        fpvlog::write("%s pressed: %s", keys::name(keys::vk(keys::Launch)), drone::active() ? "landing" : "launching");
-        drone::toggle();
+        if (racing) {
+            fpvlog::write("%s pressed in a race drone: taking it over is not built yet", keys::name(keys::vk(keys::Launch)));
+        } else {
+            fpvlog::write("%s pressed: %s", keys::name(keys::vk(keys::Launch)), drone::active() ? "landing" : "launching");
+            drone::toggle();
+        }
     }
     drone::tick();
     keys::end_tick();
