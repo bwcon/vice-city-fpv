@@ -1,4 +1,4 @@
-// GTA V Enhanced FPV: the FPV camera's fisheye lens, the video look of the
+// Vice City FPV: the FPV camera's fisheye lens, the video look of the
 // link (analog snow and torn lines, or digital freezes and macroblocks), and
 // an optional goggles bezel (a keyed photo) around the picture.
 //

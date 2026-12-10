@@ -110,7 +110,7 @@ bool load() {
     fpv_global_config cfg;
     fpv.fpv_global_config_defaults(&cfg);
     cfg.data_dir = data_dir.c_str();
-    // GTA V: metres, X east, Y north, Z up.
+    // GTA VI: metres, X east, Y north, Z up.
     cfg.coords = {FPV_AXIS_POS_X, FPV_AXIS_POS_Z, FPV_AXIS_POS_Y, 1.0f};
     // Prefer the loader's callback: libfpv keeps it across core reloads.
     if (auto loader_log = reinterpret_cast<fpv_log_fn>(reinterpret_cast<void *>(

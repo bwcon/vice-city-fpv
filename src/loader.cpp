@@ -1,5 +1,5 @@
 // ViceCityFPV.asi: a thin loader around ViceCityFPV.core.dll. It owns the
-// ScriptHookV script, the log and the ReShade add-on registration, and reloads
+// ViceHook script, the log and the ReShade add-on registration, and reloads
 // the core when a new build is deployed (the file's timestamp changes), so the
 // game needn't restart. The core is loaded from a copy so the build can
 // overwrite the original. ReShade's per-frame calls are forwarded to the core.
@@ -18,7 +18,7 @@
 // Shown in ReShade's Add-ons tab.
 extern "C" {
 __declspec(dllexport) const char *NAME = "ViceCityFPV";
-__declspec(dllexport) const char *DESCRIPTION = "FPV drone with real Betaflight (libfpv) for GTA V Enhanced";
+__declspec(dllexport) const char *DESCRIPTION = "FPV drone with real Betaflight (libfpv) for GTA VI";
 }
 
 namespace {

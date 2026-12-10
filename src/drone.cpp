@@ -32,7 +32,7 @@ constexpr float kRadToDeg = 57.2957795f;
 constexpr float kNearClip = 0.2f;      // with clear space in front of the lens
 constexpr float kMinNearClip = 0.02f;  // when the lens almost touches something
 constexpr float kWidestAspect = 2.4f;  // frustum probes cover up to 21:9
-constexpr float kMaxFov = 130.0f;      // GTA V clamps camera FOV here
+constexpr float kMaxFov = 130.0f;      // the game clamps camera FOV here
 constexpr int kRotationOrder = 2;      // what game scripts pass to SET_CAM_ROT (see basis_to_euler)
 // joaat("DEFAULT_SCRIPTED_CAMERA"), the camera metadata game scripts create theirs from
 constexpr Hash kDefaultScriptedCamera = 0x019286A9;
@@ -76,9 +76,9 @@ LensState g_lens;
 Entity g_prop;
 float g_prop_yaw[4] = {0, 0, 0, 1};  // model-to-drone yaw correction (ViceCityFPV.ini)
 
-// The mod's own models (the gtavefpv dlcpack), at real scale: the 5" quad with
-// spinning props, and the Avata for 3" quads and whoops. GTA cannot scale an
-// entity, so the quad's size class (its motor radius) picks the model.
+// The drone prop, at real scale: the game cannot scale an entity, so the
+// quad's size class (its motor radius) picks the model. For now the game's own
+// drones (kPropCandidates); the mod's own models come later.
 enum SizeClass { Small, Five };
 constexpr float kFiveInchMotorRadius = 0.07f;  // metres from the centre; 5" quads ~0.11
 int g_size = -1;                               // the class g_prop was spawned for
@@ -236,7 +236,7 @@ void quat_rotate(const float q[4], const float v[3], float out[3]) {
 // ground at night. The dots hide in the FPV view, where the camera sits among
 // them; the light still shows there.
 // libfpv's default layout (its LEDs page) has two LEDs per corner cell, top
-// then bottom, as the Cyberpunk mod: the first LED of a cell sits on top of
+// then bottom: the first LED of a cell sits on top of
 // the arm, the second underneath.
 void draw_leds(const fpv_frame &frame, float reach, bool fpv_view) {
     constexpr int kMaxLights = 8;
@@ -260,7 +260,7 @@ void draw_leds(const fpv_frame &frame, float reach, bool fpv_view) {
         // ponytail: no LED dots: GTA VI has no DRAW_MARKER; the mod can draw them with its own graphics later
         (void)fpv_view;
         // 6 cm below the drone, so the light reaches the ground without
-        // burning the frame white (the Cyberpunk mod's lesson, 2026-10-28).
+        // burning the frame white.
         if (lights++ < kMaxLights)
             GRAPHICS::DRAW_LIGHT_WITH_RANGE(shv::vec(p[0], p[1], p[2] - 0.06f), int(c[0]), int(c[1]), int(c[2]),
                                             4.0f * glow_reach, 1.5f * brightness);

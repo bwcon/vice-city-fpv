@@ -1,6 +1,6 @@
 # Builds the Vice City OSD font package for libfpv from an existing font:
 #   python -I tools/make_osd_font.py <base font folder | betaflight .mcm> <out folder> [preview.png]
-# Based on cp2077-fpv's tools/make_osd_font.py. Letters, digits and
+# Based on the OSD font builder of bwcon's earlier libfpv mods. Letters, digits and
 # punctuation are Tilt Neon (SIL OFL 1.1), the logo (glyphs 160 to 255,
 # 24 x 4 cells) is "Vice City FPV" in Yellowtail (Apache 2.0) with a neon
 # glow, and the base font's icons are recoloured. With Betaflight's
@@ -498,7 +498,7 @@ Licence:
   The symbols come from SNEAKY FPV's fonts and are used with his permission.
   You may use and share this package free of charge, with credit to SNEAKY
   FPV. Do not sell it, or anything that includes it or is made from it.
-  It is not covered by the GPL of the cp2077-fpv code.
+  It is not covered by the GPL of this project's code.
 """
 
 

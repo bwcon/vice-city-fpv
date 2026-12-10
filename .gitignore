@@ -10,3 +10,6 @@ build/
 build/
 dist/
 *.log
+
+# Typodermic EULA forbids sharing the Pricedown font
+assets/osd/pricedown-font/
