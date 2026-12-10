@@ -90,6 +90,8 @@ bool load() {
         fpvlog::write("fpv_global_init: %s (%s)", fpv.fpv_result_string(r), fpv.fpv_last_error());
         return false;
     }
+    // Vice City pink arm LEDs for drones with none set up yet (13: Betaflight's deep pink)
+    if (fpv.fpv_led_set_default_color) fpv.fpv_led_set_default_color(13);
     g_failed = false;
     g_loaded = true;
     fpvlog::write("libfpv %s initialised, data in %s", fpv.fpv_version_string(), data_dir.c_str());
