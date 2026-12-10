@@ -10,7 +10,7 @@
 
 namespace {
 
-constexpr int kToggleKey = VK_F9;  // F7 is AddonSpawner's
+constexpr int kToggleKey = VK_F7;  // F9 and F10 are LarpCity's, F5 Kerosene's
 
 // The first reading of each key is only a baseline (see drone.cpp).
 bool key_pressed(int vk) {

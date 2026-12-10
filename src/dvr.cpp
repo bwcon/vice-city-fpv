@@ -18,10 +18,7 @@ DWORD g_disarmed_at = 0;
 int g_mode = -1;  // -1 unread, 0 off, 1 ShadowPlay
 
 std::string ini_path() {
-    char path[MAX_PATH];
-    DWORD n = GetModuleFileNameA(nullptr, path, MAX_PATH);
-    std::string dir(path, n);
-    return dir.substr(0, dir.find_last_of("\\/")) + "\\ViceCityFPV.ini";
+    return fpvlog::mod_dir() + "\\ViceCityFPV.ini";
 }
 
 // [DVR] Mode = shadowplay (default) or off.
@@ -31,8 +28,9 @@ int mode() {
     char buf[32];
     GetPrivateProfileStringA("DVR", "Mode", "", buf, sizeof buf, ini.c_str());
     if (!buf[0]) {
-        WritePrivateProfileStringA("DVR", "Mode", "shadowplay", ini.c_str());
-        std::snprintf(buf, sizeof buf, "shadowplay");
+        // off by default: ShadowPlay's Alt+F9 also reaches LarpCity, whose key F9 is
+        WritePrivateProfileStringA("DVR", "Mode", "off", ini.c_str());
+        std::snprintf(buf, sizeof buf, "off");
     }
     g_mode = lstrcmpiA(buf, "off") == 0 ? 0 : 1;
     fpvlog::write("dvr: mode %s", g_mode ? "ShadowPlay (Alt+F9)" : "off");

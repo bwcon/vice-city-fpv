@@ -39,7 +39,7 @@ bool osd_frame(fpv_frame *out);
 
 // The drone's model and the rotation added to its pose (x, y, z, w), for the
 // race ghost; 0 when no model is spawned. Script thread.
-uint32_t prop_model(float yaw[4]);
+uint64_t prop_model(float yaw[4]);
 
 // Seconds since this flight's launch, for the goggles' recording timer. Any thread.
 double flight_seconds();
@@ -67,9 +67,5 @@ struct LensState {
     bool digital = false;  // HD OSD mode: a digital link's look
 };
 LensState lens_state();
-
-// The game camera's Euler angles (degrees) for a view basis in game coords.
-void basis_to_euler(const float forward[3], const float up[3], const float right[3], float *pitch, float *roll,
-                    float *heading);
 
 }  // namespace drone

@@ -1,7 +1,6 @@
 #include "world.h"
 
 #include "log.h"
-#include "natives.h"
 #include "shv.h"
 
 namespace world {
@@ -11,11 +10,26 @@ namespace {
 // Foliage (256) is left out so bushes stay fly-through. A mask of -1 missed
 // vehicles in the Phase 0 spike (the ray went through a car to the road).
 constexpr int kTypes = 1 | 2 | 4 | 8 | 16;
-// Option bits: 1 ignore glass, 2 ignore see-through, 4 ignore no-collision.
-// Only 4: with 7, chain-link fences and railings (see-through) were fly-through.
-constexpr int kOptions = 4;
+// Options 0, as Noclip FPV Drone probes GTA VI (GTA V's 4, ignore
+// no-collision, is untried here).
+constexpr int kOptions = 0;
 
-int g_ignore = 0;
+Entity g_ignore;
+
+// The entities probes hit, numbered for libfpv's 32-bit object_id: a ring,
+// so a number stays valid for the last 4095 different entities hit.
+constexpr uint32_t kSlots = 4096;
+Entity g_seen[kSlots];
+uint32_t g_next = 1;
+
+uint32_t number_of(const Entity &e) {
+    for (uint32_t i = 1; i < kSlots; ++i)
+        if (g_seen[i] == e) return i;
+    uint32_t n = g_next;
+    g_next = g_next + 1 < kSlots ? g_next + 1 : 1;
+    g_seen[n] = e;
+    return n;
+}
 
 bool usable_normal(const shv::Vec3 &n, const float dir[3]) {
     float len2 = n.x * n.x + n.y * n.y + n.z * n.z;
@@ -24,30 +38,41 @@ bool usable_normal(const shv::Vec3 &n, const float dir[3]) {
 
 }  // namespace
 
-void ignore_entity(int handle) { g_ignore = handle; }
+void ignore_entity(Entity e) { g_ignore = e; }
+
+Entity entity_of(uint32_t object_id) {
+    uint32_t n = object_id & 0x0fffffffu;
+    return n && n < kSlots ? g_seen[n] : Entity{};
+}
 
 int raycast(void *, const float origin[3], const float dir[3], float max_distance, fpv_raycast_hit *hit) {
     float to[3];
     for (int i = 0; i < 3; ++i) to[i] = origin[i] + dir[i] * max_distance;
-    int test = shv::call<int>(nat::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE, origin[0], origin[1],
-                              origin[2], to[0], to[1], to[2], kTypes, g_ignore, kOptions);
-    int hit_flag = 0, entity = 0;
-    shv::Vec3 end{}, n{};
-    if (shv::call<int>(nat::GET_SHAPE_TEST_RESULT, test, &hit_flag, &end, &n, &entity) != 2 || !hit_flag) return 0;
+    int test = SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(shv::vec(origin), shv::vec(to), kTypes,
+                                                                          g_ignore, kOptions);
+    if (!test) return 0;  // no free shape test
+    uint32_t hit_flag = 0;
+    alignas(16) shv::Vec3 end{}, n{};
+    Entity entity;
+    // (test, bool *hit, Vector3 *end, Vector3 *normal, Entity *entity, bool) -> status, 2 = done
+    if (SHAPETEST::GET_SHAPE_TEST_RESULT(test, reinterpret_cast<Any>(&hit_flag), reinterpret_cast<Any>(&end),
+                                         reinterpret_cast<Any>(&n), reinterpret_cast<Any>(&entity), false) != 2 ||
+        !hit_flag)
+        return 0;
 
     float distance = (end.x - origin[0]) * dir[0] + (end.y - origin[1]) * dir[1] + (end.z - origin[2]) * dir[2];
     if (distance < 0 || distance > max_distance) return 0;
 
     // Static map hits come back with a handle too, but of type 0.
-    int type = entity ? shv::call<int>(nat::GET_ENTITY_TYPE, entity) : 0;
-    uint32_t object_id = type > 0 ? uint32_t(type) << 28 | (uint32_t(entity) & 0x0fffffffu) : 0;
+    int type = entity.valid() ? (int)ENTITY::GET_ENTITY_TYPE(entity) : 0;
+    uint32_t object_id = type > 0 ? uint32_t(type) << 28 | number_of(entity) : 0;
 
     static uint32_t last_id = ~0u;
     static int traced = 0;
     if (traced < 10 || (object_id != last_id && traced < 60)) {
         ++traced;
         last_id = object_id;
-        fpvlog::write("world: hit d %.2f kind %d handle %d n %.2f %.2f %.2f", distance, type, entity, n.x, n.y, n.z);
+        fpvlog::write("world: hit d %.2f kind %d n %.2f %.2f %.2f", distance, type, n.x, n.y, n.z);
     }
 
     if (usable_normal(n, dir)) {

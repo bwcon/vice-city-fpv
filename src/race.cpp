@@ -16,7 +16,6 @@
 
 #include "drone.h"
 #include "log.h"
-#include "natives.h"
 #include "shv.h"
 
 namespace race {
@@ -79,14 +78,11 @@ std::map<std::string, double> g_bests;  // bests.txt: "lap <id>" and "race <id> 
 bool g_bests_read = false;
 std::vector<Sample> g_rec, g_ghost;  // this lap so far; the best lap's ghost
 double g_rec_last = -1;
-int g_ghost_entity = 0;
+Entity g_ghost_entity;
 size_t g_ghost_cursor = 0;
 
 std::string game_dir() {
-    char path[MAX_PATH];
-    DWORD n = GetModuleFileNameA(nullptr, path, MAX_PATH);
-    std::string dir(path, n);
-    return dir.substr(0, dir.find_last_of("\\/"));
+    return fpvlog::mod_dir();
 }
 
 fs::path races_dir() { return fs::path(game_dir()) / "fpv-data" / "races"; }
@@ -488,13 +484,7 @@ void record(const fpv_frame &f) {
     g_rec.push_back(s);
 }
 
-void delete_ghost() {
-    if (g_ghost_entity && shv::call<bool>(nat::DOES_ENTITY_EXIST, g_ghost_entity)) {
-        shv::call(nat::SET_ENTITY_AS_MISSION_ENTITY, g_ghost_entity, true, true);
-        shv::call(nat::DELETE_ENTITY, &g_ghost_entity);
-    }
-    g_ghost_entity = 0;
-}
+void delete_ghost() { shv::delete_entity(g_ghost_entity); }
 
 // q * r for {x, y, z, w} quaternions.
 void quat_mul(const float q[4], const float r[4], float out[4]) {
@@ -511,24 +501,22 @@ void play_ghost() {
         return;
     }
     float yaw[4];
-    const uint32_t model = drone::prop_model(yaw);
+    const uint64_t model = drone::prop_model(yaw);
     if (!model) return;
-    if (g_ghost_entity && shv::call<uint32_t>(nat::GET_ENTITY_MODEL, g_ghost_entity) != model) delete_ghost();
-    if (!g_ghost_entity) {
-        shv::call(nat::REQUEST_MODEL, model);
-        if (!shv::call<bool>(nat::HAS_MODEL_LOADED, model)) return;  // next tick
+    if (g_ghost_entity.valid() && shv::entity_model(g_ghost_entity) != model) delete_ghost();
+    if (!g_ghost_entity.valid()) {
+        if (!shv::load_model(model, 1)) return;  // next tick
         const Sample &s0 = g_ghost.front();
-        g_ghost_entity = shv::call<int>(nat::CREATE_OBJECT_NO_OFFSET, model, s0.p[0], s0.p[1], s0.p[2], false, false,
-                                        false, 0);
-        shv::call(nat::SET_MODEL_AS_NO_LONGER_NEEDED, model);
-        if (!g_ghost_entity) return;
-        shv::call(nat::SET_ENTITY_COLLISION, g_ghost_entity, false, false);
-        shv::call(nat::FREEZE_ENTITY_POSITION, g_ghost_entity, true);
+        g_ghost_entity = shv::spawn_model(model, shv::vec(s0.p));
+        shv::release_model(model);
+        if (!g_ghost_entity.valid()) return;
+        ENTITY::SET_ENTITY_COLLISION(g_ghost_entity, false, false, false);
+        ENTITY::FREEZE_ENTITY_POSITION(g_ghost_entity, true);
     }
-    shv::call(nat::SET_ENTITY_ALPHA, g_ghost_entity, g_settings.ghost_alpha, false);
+    ENTITY::SET_ENTITY_ALPHA(g_ghost_entity, g_settings.ghost_alpha, false);
     const float t = float(g_sim_time - g_lap_start);
     if (t > g_ghost.back().t) {  // the ghost is home
-        shv::call(nat::SET_ENTITY_VISIBLE, g_ghost_entity, false, false);
+        ENTITY::SET_ENTITY_VISIBLE(g_ghost_entity, false);
         return;
     }
     if (g_ghost_cursor >= g_ghost.size() || g_ghost[g_ghost_cursor].t > t) g_ghost_cursor = 0;
@@ -543,14 +531,12 @@ void play_ghost() {
     for (float &v : q) v /= len > 0 ? len : 1;
     float out[4];
     quat_mul(q, yaw, out);
-    shv::call(nat::SET_ENTITY_VISIBLE, g_ghost_entity, true, false);
-    shv::call(nat::SET_ENTITY_COORDS_NO_OFFSET, g_ghost_entity, p[0], p[1], p[2], false, false, false);
-    shv::call(nat::SET_ENTITY_QUATERNION, g_ghost_entity, out[0], out[1], out[2], out[3]);
-    if (g_settings.ghost_glow) {  // a see-through sphere and a light in the ghost's colour
+    ENTITY::SET_ENTITY_VISIBLE(g_ghost_entity, true);
+    ENTITY::SET_ENTITY_COORDS_NO_OFFSET(g_ghost_entity, shv::vec(p), false, false, false, 0.0f);
+    shv::set_entity_quaternion(g_ghost_entity, out);
+    if (g_settings.ghost_glow) {  // a light in the ghost's colour (GTA VI has no DRAW_MARKER sphere)
         const int *c = g_settings.ghost_color;
-        shv::call(nat::DRAW_MARKER, 28, p[0], p[1], p[2], 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.45f, 0.45f, 0.45f,
-                  c[0], c[1], c[2], 70, false, false, 2, false, (const char *)nullptr, (const char *)nullptr, false);
-        shv::call(nat::DRAW_LIGHT_WITH_RANGE, p[0], p[1], p[2], c[0], c[1], c[2], 4.0f, 3.0f);
+        GRAPHICS::DRAW_LIGHT_WITH_RANGE(shv::vec(p), c[0], c[1], c[2], 4.0f, 3.0f);
     }
 }
 
@@ -571,11 +557,9 @@ void draw_gates() {
         } else if (i == (g_next + 1) % n && !(g_track.point_to_point && i == 0)) {
             a = 90;
         }
-        const float d = g.radius * 2;
-        // Marker 6 is a vertical ring; rotated about Z, it faces the gate's heading.
-        shv::call(nat::DRAW_MARKER, 6, g.x, g.y, g.z, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-                  g.heading + g_settings.marker_yaw, d, d, d, r, gr, b, a, false, false, 2, false,
-                  (const char *)nullptr, (const char *)nullptr, false);
+        // ponytail: GTA VI has no DRAW_MARKER: the gates get the game's own race
+        // markers in the race rework; until then they are not drawn
+        (void)r, (void)gr, (void)b, (void)a;
     }
 }
 

@@ -7,7 +7,6 @@
 #include <string>
 
 #include "log.h"
-#include "natives.h"
 #include "shv.h"
 
 namespace gear {
@@ -68,7 +67,6 @@ const ItemInfo kItems[ItemCount] = {
 std::mutex g_mutex;  // the tab's sliders write from the render thread
 Placement g_placement[ItemCount];
 bool g_read = false;
-int g_object[ItemCount] = {};
 bool g_missing[ItemCount] = {};  // not installed: do not look again every tick
 int g_pose = 0;                  // kPoses index
 int g_colour = 0;                // kColours index
@@ -82,10 +80,7 @@ struct Saved {
 } g_saved[2];  // the hat and glasses taken off for the flight
 
 std::string ini_path() {
-    char path[MAX_PATH];
-    DWORD n = GetModuleFileNameA(nullptr, path, MAX_PATH);
-    std::string dir(path, n);
-    return dir.substr(0, dir.find_last_of("\\/")) + "\\ViceCityFPV.ini";
+    return fpvlog::mod_dir() + "\\ViceCityFPV.ini";
 }
 
 void write(Item item) {
@@ -138,88 +133,6 @@ void read_once() {
         g_placement[i] = p;
         write(Item(i));  // documents the keys
     }
-}
-
-void spawn(Item item, int ped, int colour) {
-    if (g_object[item] || g_missing[item]) return;
-    const char *name = item == Goggles ? kColours[colour].model : kItems[item].model;
-    const uint32_t model = shv::call<uint32_t>(nat::GET_HASH_KEY, name);
-    if (!shv::call<bool>(nat::IS_MODEL_IN_CDIMAGE, model)) {
-        fpvlog::write("gear: %s not installed (dlcpacks/gtavefpv)", name);
-        g_missing[item] = true;
-        return;
-    }
-    shv::call(nat::REQUEST_MODEL, model);
-    for (int i = 0; i < 200 && !shv::call<bool>(nat::HAS_MODEL_LOADED, model); ++i) shv::wait(0);
-    if (!shv::call<bool>(nat::HAS_MODEL_LOADED, model)) return;
-    shv::Vec3 p = shv::call<shv::Vec3>(nat::GET_ENTITY_COORDS, ped, true);
-    int obj = shv::call<int>(nat::CREATE_OBJECT_NO_OFFSET, model, p.x, p.y, p.z + 1.0f, false, false, false, 0);
-    shv::call(nat::SET_MODEL_AS_NO_LONGER_NEEDED, model);
-    if (!obj) return;
-    shv::call(nat::SET_ENTITY_COLLISION, obj, false, false);
-    g_object[item] = obj;
-    if (item == Goggles) {
-        g_spawned_colour = colour;  // a hat or glasses would poke through the goggles
-        for (int slot : {kHat, kGlasses}) {
-            g_saved[slot].drawable = shv::call<int>(nat::GET_PED_PROP_INDEX, ped, slot, 0);
-            g_saved[slot].texture = shv::call<int>(nat::GET_PED_PROP_TEXTURE_INDEX, ped, slot);
-            if (g_saved[slot].drawable >= 0) shv::call(nat::CLEAR_PED_PROP, ped, slot, 0);
-        }
-    }
-    fpvlog::write("gear: %s on (object %d)", name, obj);
-}
-
-void remove(Item item, int ped) {
-    if (g_object[item]) {
-        if (shv::call<bool>(nat::DOES_ENTITY_EXIST, g_object[item])) {
-            shv::call(nat::SET_ENTITY_AS_MISSION_ENTITY, g_object[item], true, true);
-            shv::call(nat::DELETE_ENTITY, &g_object[item]);
-        }
-        g_object[item] = 0;
-    }
-    if (item == Goggles) {
-        for (int slot : {kHat, kGlasses}) {
-            if (g_saved[slot].drawable >= 0)
-                shv::call(nat::SET_PED_PROP_INDEX, ped, slot, g_saved[slot].drawable, g_saved[slot].texture, true, 0);
-            g_saved[slot].drawable = -1;
-        }
-    }
-}
-
-// The radio needs the hands on it: loop the pose's hold while it is shown.
-void hold(int ped, bool on) {
-    const int pose = on ? g_pose : -1;
-    if (g_holding >= 0 && g_holding != pose) {
-        shv::call(nat::STOP_ANIM_TASK, ped, kPoses[g_holding].dict, kPoses[g_holding].anim, 2.0f);
-        g_holding = -1;
-    }
-    if (pose < 0) {
-        g_hold_waits = 0;
-        g_hold_reported = false;
-        return;
-    }
-    const Pose &p = kPoses[pose];
-    shv::call(nat::REQUEST_ANIM_DICT, p.dict);
-    if (!shv::call<bool>(nat::HAS_ANIM_DICT_LOADED, p.dict)) {
-        if (++g_hold_waits == 300 && !g_hold_reported) {
-            g_hold_reported = true;
-            fpvlog::write("gear: hold %s: animation %s did not load", p.key, p.dict);
-        }
-        return;  // next tick
-    }
-    // Start it once; start it again only when it has been off for a second
-    // (restarting every tick would freeze it in its first frame).
-    const DWORD now = GetTickCount();
-    if (g_holding == pose && shv::call<bool>(nat::IS_ENTITY_PLAYING_ANIM, ped, p.dict, p.anim, 3)) return;
-    if (g_holding == pose && now - g_hold_started < 1000) return;
-    if (g_holding == pose && !g_hold_reported) {
-        g_hold_reported = true;
-        fpvlog::write("gear: hold %s: %s/%s did not keep playing, starting it again", p.key, p.dict, p.anim);
-    }
-    shv::call(nat::TASK_PLAY_ANIM, ped, p.dict, p.anim, 4.0f, -4.0f, -1, kAnimLoopUpperBody, 0.0f, false, false, false);
-    if (g_holding != pose) fpvlog::write("gear: hold %s: %s/%s", p.key, p.dict, p.anim);
-    g_holding = pose;
-    g_hold_started = now;
 }
 
 }  // namespace
@@ -276,36 +189,11 @@ void set_placement(Item item, const Placement &p, bool save) {
     if (save) write(item);
 }
 
-void start(int ped) { tick(ped); }
-
-// Every tick: the tab's checkboxes and sliders work live.
-void tick(int ped) {
-    for (int i = 0; i < ItemCount; ++i) {
-        const Item item = Item(i);
-        const Placement p = placement(item);
-        if (!p.show) {
-            remove(item, ped);
-            continue;
-        }
-        const int colour = goggles_colour();
-        if (item == Goggles && g_object[item] && g_spawned_colour != colour) {
-            remove(item, ped);  // put on the new colour
-            g_missing[item] = false;
-        }
-        spawn(item, ped, colour);
-        if (!g_object[item]) continue;
-        const int bone_id = item == Radio ? kPoses[radio_pose()].bone : kItems[item].bone;
-        const int bone = shv::call<int>(nat::GET_PED_BONE_INDEX, ped, bone_id);
-        shv::call(nat::ATTACH_ENTITY_TO_ENTITY, g_object[item], ped, bone, p.offset[0], p.offset[1], p.offset[2],
-                  p.rotation[0], p.rotation[1], p.rotation[2], false, false, false, false, 2, true, 0);
-    }
-    hold(ped, g_object[Radio] != 0);
-}
-
-void stop(int ped) {
-    for (int i = 0; i < ItemCount; ++i) remove(Item(i), ped);
-    hold(ped, false);
-    for (bool &m : g_missing) m = false;  // the next flight looks again
-}
+// ponytail: the gear needs the mod's own goggles and radio models, ped props
+// and a two-handed animation, none of which GTA VI offers through ViceHook
+// yet: the settings stay, the player flies without gear.
+void start(Entity) { fpvlog::write("gear: not in GTA VI yet (no gear models, props or animation)"); }
+void tick(Entity) {}
+void stop(Entity) {}
 
 }  // namespace gear

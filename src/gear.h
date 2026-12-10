@@ -3,14 +3,16 @@
 // off for the flight and go back on after.
 #pragma once
 
+#include "shv.h"
+
 namespace gear {
 
 enum Item { Goggles, Radio, ItemCount };
 
 // Script thread: at launch, every flight tick, and at landing.
-void start(int ped);
-void tick(int ped);
-void stop(int ped);
+void start(Entity ped);
+void tick(Entity ped);
+void stop(Entity ped);
 
 // [Goggles] and [Radio] in ViceCityFPV.ini, shown in the tab. Any thread.
 struct Placement {

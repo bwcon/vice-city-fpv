@@ -17,7 +17,6 @@
 #include "gear.h"
 #include "lens.h"
 #include "log.h"
-#include "natives.h"
 #include "race.h"
 #include "radio.h"
 #include "render.h"
@@ -33,6 +32,8 @@ constexpr float kMinNearClip = 0.02f;  // when the lens almost touches something
 constexpr float kWidestAspect = 2.4f;  // frustum probes cover up to 21:9
 constexpr float kMaxFov = 130.0f;      // GTA V clamps camera FOV here
 constexpr int kRotationOrder = 2;      // what game scripts pass to SET_CAM_ROT (see basis_to_euler)
+// joaat("DEFAULT_SCRIPTED_CAMERA"), the camera metadata game scripts create theirs from
+constexpr Hash kDefaultScriptedCamera = 0x019286A9;
 
 using fpvapi::fpv;
 
@@ -42,7 +43,7 @@ constexpr uint32_t kMovePlayerAction = 1;  // F8 > Fly button id
 fpv_drone *g_drone = nullptr;
 int g_cam = 0;
 int g_player = 0;
-int g_ped = 0;
+Entity g_ped;
 View g_view = View::Fpv;
 float g_spawn_pos[3];
 float g_spawn_rot[4];
@@ -68,9 +69,9 @@ bool g_osd_visible = false;
 double g_flight_seconds = 0;
 LensState g_lens;
 
-// The visible quad: a game prop that follows libfpv's pose. No collision, so
-// the world probes never hit it.
-int g_prop = 0;
+// The visible quad: a game vehicle or object that follows libfpv's pose. No
+// collision, so the world probes never hit it.
+Entity g_prop;
 float g_prop_yaw[4] = {0, 0, 0, 1};  // model-to-drone yaw correction (ViceCityFPV.ini)
 
 // The mod's own models (the gtavefpv dlcpack), at real scale: the 5" quad with
@@ -79,30 +80,21 @@ float g_prop_yaw[4] = {0, 0, 0, 1};  // model-to-drone yaw correction (ViceCityF
 enum SizeClass { Small, Five };
 constexpr float kFiveInchMotorRadius = 0.07f;  // metres from the centre; 5" quads ~0.11
 int g_size = -1;                               // the class g_prop was spawned for
-int g_spin[4] = {};                            // the 5" model's propellers
-float g_spin_angle[4] = {};
+Entity g_spin[4];                              // the 5" model's propellers
 bool g_spins = false;                          // g_prop has them
 // The 5" model's motor hubs (tools/models/prop.py ... cutprops prints them), and how
 // fast a prop may look to spin: faster aliases into a crawl at 60 fps.
 constexpr float kHubX = 0.089f, kHubY = 0.069f, kHubZ = 0.005f;
 constexpr float kMaxVisualRpm = 900.0f;
 
-// Candidate drone models, tried in order; the first one the game has wins
+// Candidate drone models, tried in order; the one whose size fits best wins
 // (the log lists which exist). Override with [Drone] Model= in ViceCityFPV.ini.
-// Prop names from DurtyFree's gta-v-data-dumps ObjectList; the Terrorbyte
-// drone comes first. "rcdrone" is not in that dump: maybe a newer vehicle.
-const char *const kPropCandidates[] = {
-    "ba_prop_battle_drone_quad", "rcdrone",                  "ch_prop_arcade_drone_01a",
-    "ba_prop_battle_drone_hornet", "ch_prop_casino_drone_01a", "ch_prop_casino_drone_02a",
-    "xs_prop_arena_drone_01",    "xs_prop_arena_drone_02",   "reh_prop_reh_drone_02a",
-    "m24_2_prop_m42_drone_01a",  "m24_2_prop_m42_battle_drone_01a",
-};
+// GTA VI's race drones (vehicles, the Planes archive): dzy200 is the one the
+// drone races seat the player in.
+const char *const kPropCandidates[] = {"dzy200", "dzy80"};
 
 std::string ini_path() {
-    char path[MAX_PATH];
-    DWORD n = GetModuleFileNameA(nullptr, path, MAX_PATH);
-    std::string dir(path, n);
-    return dir.substr(0, dir.find_last_of("\\/")) + "\\ViceCityFPV.ini";
+    return fpvlog::mod_dir() + "\\ViceCityFPV.ini";
 }
 
 struct DroneSettings {
@@ -151,48 +143,34 @@ void read_bezel_rect() {
 }
 
 // Largest horizontal extent of a model, metres.
-float model_span(uint32_t hash) {
+float model_span(uint64_t key) {
     shv::Vec3 min{}, max{};
-    shv::call(nat::GET_MODEL_DIMENSIONS, hash, &min, &max);
+    shv::model_dimensions(key, min, max);
     float x = max.x - min.x, y = max.y - min.y;
     return x > y ? x : y;
 }
 
-uint32_t pick_prop_model(const DroneSettings &s, SizeClass size) {
+uint64_t pick_prop_model(const DroneSettings &s, SizeClass size) {
     if (!s.model.empty()) {
-        uint32_t hash = shv::call<uint32_t>(nat::GET_HASH_KEY, s.model.c_str());
-        if (shv::call<bool>(nat::IS_MODEL_IN_CDIMAGE, hash)) return hash;
+        uint64_t key = shv::model_key(s.model.c_str());
+        if (shv::model_valid(key)) return key;
         fpvlog::write("drone model '%s' from ViceCityFPV.ini is not in the game", s.model.c_str());
     }
-    for (const char *name : {size == Five ? "gtavefpv_falcon5" : "gtavefpv_avata2", "gtavefpv_avata2"}) {
-        uint32_t own = shv::call<uint32_t>(nat::GET_HASH_KEY, name);
-        if (shv::call<bool>(nat::IS_MODEL_IN_CDIMAGE, own)) return own;
-    }
-    fpvlog::write("the gtavefpv dlcpack is not installed: using a game prop as the drone");
-    // GTA cannot scale an entity, so pick the model whose size fits best.
-    uint32_t chosen = 0;
+    (void)size;  // ponytail: one model for every size until the mod has its own 5" and whoop models
+    // The game cannot scale an entity, so pick the model whose size fits best.
+    uint64_t chosen = 0;
     float best = 1e9f;
     for (const char *name : kPropCandidates) {
-        uint32_t hash = shv::call<uint32_t>(nat::GET_HASH_KEY, name);
-        if (!shv::call<bool>(nat::IS_MODEL_IN_CDIMAGE, hash)) {
+        uint64_t key = shv::model_key(name);
+        if (!shv::model_valid(key) || !shv::load_model(key)) {
             fpvlog::write("drone model candidate %s: missing", name);
             continue;
         }
-        float span = model_span(hash), miss = std::fabs(span - s.target_size);
+        float span = model_span(key), miss = std::fabs(span - s.target_size);
         fpvlog::write("drone model candidate %s: %.2f m across", name, span);
-        if (miss < best) best = miss, chosen = hash;
+        if (miss < best) best = miss, chosen = key;
     }
     return chosen;
-}
-
-int spawn_object(uint32_t model, const float pos[3]) {
-    shv::call(nat::REQUEST_MODEL, model);
-    for (int i = 0; i < 200 && !shv::call<bool>(nat::HAS_MODEL_LOADED, model); ++i) shv::wait(0);
-    if (!shv::call<bool>(nat::HAS_MODEL_LOADED, model)) return 0;
-    int obj = shv::call<int>(nat::CREATE_OBJECT_NO_OFFSET, model, pos[0], pos[1], pos[2], false, false, false, 0);
-    shv::call(nat::SET_MODEL_AS_NO_LONGER_NEEDED, model);
-    if (obj) shv::call(nat::SET_ENTITY_COLLISION, obj, false, false);
-    return obj;
 }
 
 void spawn_prop(const float pos[3], SizeClass size) {
@@ -201,45 +179,34 @@ void spawn_prop(const float pos[3], SizeClass size) {
     float half = yaw_offset * 0.5f / kRadToDeg;
     g_prop_yaw[0] = 0, g_prop_yaw[1] = 0, g_prop_yaw[2] = std::sin(half), g_prop_yaw[3] = std::cos(half);
 
-    uint32_t model = pick_prop_model(s, size);
+    uint64_t model = pick_prop_model(s, size);
     if (!model) {
         fpvlog::write("no drone model found: the drone flies invisible");
         return;
     }
-    shv::call(nat::REQUEST_MODEL, model);
-    for (int i = 0; i < 200 && !shv::call<bool>(nat::HAS_MODEL_LOADED, model); ++i) shv::wait(0);
-    if (!shv::call<bool>(nat::HAS_MODEL_LOADED, model)) {
-        fpvlog::write("drone model %08x did not load", model);
+    if (!shv::load_model(model)) {
+        fpvlog::write("drone model %016llX did not load", (unsigned long long)model);
         return;
     }
-    // Vehicle models (RC vehicles) cannot be spawned as objects.
-    const bool vehicle = shv::call<bool>(nat::IS_MODEL_A_VEHICLE, model);
-    g_prop = vehicle ? shv::call<int>(nat::CREATE_VEHICLE, model, pos[0], pos[1], pos[2], 0.0f, false, false, false)
-                     : shv::call<int>(nat::CREATE_OBJECT_NO_OFFSET, model, pos[0], pos[1], pos[2], false, false, false, 0);
-    shv::call(nat::SET_MODEL_AS_NO_LONGER_NEEDED, model);
-    if (!g_prop) return;
-    shv::call(nat::SET_ENTITY_COLLISION, g_prop, false, false);
-    shv::call(nat::FREEZE_ENTITY_POSITION, g_prop, true);  // libfpv moves it, not GTA's physics
-    shv::call(nat::SET_ENTITY_INVINCIBLE, g_prop, true, false);
-    if (vehicle) shv::call(nat::SET_VEHICLE_ENGINE_ON, g_prop, false, true, true);
-    fpvlog::write("drone model %08x spawned as %s %d (yaw offset %.0f)", model, vehicle ? "vehicle" : "object",
-                  g_prop, yaw_offset);
-    // The 5" model's props are separate, so they can spin.
-    g_spins = model == shv::call<uint32_t>(nat::GET_HASH_KEY, "gtavefpv_falcon5");
-    const uint32_t prop = shv::call<uint32_t>(nat::GET_HASH_KEY, "gtavefpv_prop5");
-    for (int i = 0; g_spins && i < 4; ++i) g_spin[i] = spawn_object(prop, pos);
+    // ViceHook spawns vehicles (the race drones) and objects; each waits for the game.
+    const bool as_vehicle = shv::model_is_vehicle(model);
+    Entity e = shv::spawn_model(model, shv::vec(pos));
+    shv::release_model(model);
+    if (!e.valid()) return;
+    g_prop = e;
+    ENTITY::SET_ENTITY_COLLISION(g_prop, false, false, false);
+    ENTITY::FREEZE_ENTITY_POSITION(g_prop, true);  // libfpv moves it, not the game's physics
+    ENTITY::SET_ENTITY_INVINCIBLE(g_prop, true);
+    if (as_vehicle) VEHICLE::SET_VEHICLE_ENGINE_ON(g_prop, false, true, true);
+    fpvlog::write("drone model %016llX spawned as %s (yaw offset %.0f)", (unsigned long long)model,
+                  as_vehicle ? "vehicle" : "object", yaw_offset);
+    g_spins = false;  // the game's drones have their props in the body
 }
 
-void delete_entity(int &e) {
-    if (e && shv::call<bool>(nat::DOES_ENTITY_EXIST, e)) {
-        shv::call(nat::SET_ENTITY_AS_MISSION_ENTITY, e, true, true);
-        shv::call(nat::DELETE_ENTITY, &e);  // objects and vehicles alike
-    }
-    e = 0;
-}
+void delete_entity(Entity &e) { shv::delete_entity(e); }
 
 void delete_prop() {
-    for (int &e : g_spin) delete_entity(e);
+    for (Entity &e : g_spin) delete_entity(e);
     g_spins = false;
     delete_entity(g_prop);
     g_size = -1;
@@ -288,15 +255,13 @@ void draw_leds(const fpv_frame &frame, float reach, bool fpv_view) {
         float w[3];
         quat_rotate(frame.rotation, local, w);
         const float p[3] = {frame.position[0] + w[0], frame.position[1] + w[1], frame.position[2] + w[2]};
-        if (!fpv_view)
-            shv::call(nat::DRAW_MARKER, 28, p[0], p[1], p[2], 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.025f, 0.025f, 0.025f,
-                      int(c[0]), int(c[1]), int(c[2]), 255, false, false, 2, false, (const char *)nullptr,
-                      (const char *)nullptr, false);
+        // ponytail: no LED dots: GTA VI has no DRAW_MARKER; the mod can draw them with its own graphics later
+        (void)fpv_view;
         // 6 cm below the drone, so the light reaches the ground without
         // burning the frame white (the Cyberpunk mod's lesson, 2026-10-28).
         if (lights++ < kMaxLights)
-            shv::call(nat::DRAW_LIGHT_WITH_RANGE, p[0], p[1], p[2] - 0.06f, int(c[0]), int(c[1]), int(c[2]), 4.0f * glow_reach,
-                      1.5f * brightness);
+            GRAPHICS::DRAW_LIGHT_WITH_RANGE(shv::vec(p[0], p[1], p[2] - 0.06f), int(c[0]), int(c[1]), int(c[2]),
+                                            4.0f * glow_reach, 1.5f * brightness);
     }
 }
 
@@ -312,24 +277,12 @@ void update_prop(const fpv_frame &frame, bool fpv_view, float dt) {
         spawn_prop(frame.position, SizeClass(size));
         g_size = size;
     }
-    if (!g_prop) return;
+    if (!g_prop.valid()) return;
     float q[4];
     quat_mul(frame.rotation, g_prop_yaw, q);
-    shv::call(nat::SET_ENTITY_COORDS_NO_OFFSET, g_prop, frame.position[0], frame.position[1], frame.position[2],
-              false, false, false);
-    shv::call(nat::SET_ENTITY_QUATERNION, g_prop, q[0], q[1], q[2], q[3]);
-    shv::call(nat::SET_ENTITY_VISIBLE, g_prop, !fpv_view, false);
-    // Each prop on its model hub (the motor's quadrant), turning its motor's way;
-    // a destroyed prop is gone.
-    for (int i = 0; g_spins && i < 4; ++i) {
-        if (!g_spin[i]) continue;
-        const fpv_motor_state &m = frame.motors[i];
-        g_spin_angle[i] = std::fmod(g_spin_angle[i] - m.spin_direction * std::min(m.rpm, kMaxVisualRpm) / 60.0f * 360.0f * dt, 360.0f);
-        shv::call(nat::ATTACH_ENTITY_TO_ENTITY, g_spin[i], g_prop, 0, m.position[0] < 0 ? -kHubX : kHubX,
-                  m.position[1] < 0 ? -kHubY : kHubY, kHubZ, 0.0f, 0.0f, g_spin_angle[i], false, false, false, false, 2,
-                  true, 0);
-        shv::call(nat::SET_ENTITY_VISIBLE, g_spin[i], !fpv_view && m.prop_damage < 0.99f, false);
-    }
+    ENTITY::SET_ENTITY_COORDS_NO_OFFSET(g_prop, shv::vec(frame.position), false, false, false, 0.0f);
+    shv::set_entity_quaternion(g_prop, q);
+    ENTITY::SET_ENTITY_VISIBLE(g_prop, !fpv_view);
     if (option(LedLights)) draw_leds(frame, reach, fpv_view);
 }
 
@@ -435,26 +388,27 @@ float lens_fov(const fpv_camera &c) {
 
 void apply_camera(const fpv_camera &c, bool fpv_view) {
     float pitch, roll, heading;
-    basis_to_euler(c.forward, c.up, c.right, &pitch, &roll, &heading);
-    shv::call(nat::SET_CAM_COORD, g_cam, c.position[0], c.position[1], c.position[2]);
-    shv::call(nat::SET_CAM_ROT, g_cam, pitch, roll, heading, kRotationOrder);
+    shv::basis_to_euler(c.forward, c.up, c.right, &pitch, &roll, &heading);
+    CAM::SET_CAM_COORD(g_cam, shv::vec(c.position), false);
+    CAM::SET_CAM_ROT(g_cam, shv::vec(pitch, roll, heading), kRotationOrder, false);
     // The lens effect bends a wider image; past GTA's cap the picture just
     // shows a little less (the effect keeps its corners on the frame).
     float want = fpv_view ? lens_fov(c) : c.fov_y_degrees;
     float fov = want > kMaxFov ? kMaxFov : want;
-    shv::call(nat::SET_CAM_FOV, g_cam, fov);
+    CAM::SET_CAM_FOV(g_cam, fov);
     float near_clip = fpv_view ? near_clip_for(c, fov) : kNearClip;
-    shv::call(nat::SET_CAM_NEAR_CLIP, g_cam, near_clip);
+    CAM::SET_CAM_NEAR_CLIP(g_cam, near_clip);
     g_near_clip = near_clip;
     g_fov = fov;
 }
 
-shv::Vec3 ped_position() { return shv::call<shv::Vec3>(nat::GET_ENTITY_COORDS, g_ped, true); }
+shv::Vec3 ped_position() { return ENTITY::GET_ENTITY_COORDS(g_ped, true); }
 
+// While flying the player stands still and unhurt; the game's input is held
+// back every frame in tick() (GTA VI has no SET_PLAYER_CONTROL).
 void hold_player(bool hold) {
-    shv::call(nat::SET_PLAYER_CONTROL, g_player, !hold, 0);
-    shv::call(nat::FREEZE_ENTITY_POSITION, g_ped, hold);
-    shv::call(nat::SET_ENTITY_INVINCIBLE, g_ped, hold, false);
+    ENTITY::FREEZE_ENTITY_POSITION(g_ped, hold);
+    ENTITY::SET_ENTITY_INVINCIBLE(g_ped, hold);
 }
 
 void publish_status(bool flying) {
@@ -479,14 +433,14 @@ void start() {
         fpvlog::write("libfpv failed to load, no flight");
         return;
     }
-    g_player = shv::call<int>(nat::PLAYER_ID);
-    g_ped = shv::call<int>(nat::PLAYER_PED_ID);
+    g_player = PLAYER::GET_PLAYER_INDEX();
+    g_ped = PLAYER::PLAYER_PED_ID();
     shv::Vec3 p = ped_position();
-    float heading = shv::call<float>(nat::GET_ENTITY_HEADING, g_ped);
+    float heading = ENTITY::GET_ENTITY_HEADING(g_ped);  // radians in GTA VI
 
     // Two metres in front of the player, resting on whatever is there.
     world::ignore_entity(g_ped);
-    float h = heading / kRadToDeg;
+    float h = heading;
     g_spawn_pos[0] = p.x - std::sin(h) * 2.0f;
     g_spawn_pos[1] = p.y + std::cos(h) * 2.0f;
     float origin[3] = {g_spawn_pos[0], g_spawn_pos[1], p.z + 1.0f}, down[3] = {0, 0, -1};
@@ -508,7 +462,7 @@ void start() {
     if (r != FPV_OK) {
         fpvlog::write("fpv_drone_create: %s (%s)", fpv.fpv_result_string(r), fpv.fpv_last_error());
         g_drone = nullptr;
-        world::ignore_entity(0);
+        world::ignore_entity(Entity{});
         return;
     }
     fpv.fpv_world_set_raycast_callback(&world::raycast, nullptr);
@@ -519,9 +473,9 @@ void start() {
 
     hold_player(true);
     read_bezel_rect();
-    g_cam = shv::call<int>(nat::CREATE_CAM, "DEFAULT_SCRIPTED_CAMERA", false);
-    shv::call(nat::SET_CAM_ACTIVE, g_cam, true);
-    shv::call(nat::RENDER_SCRIPT_CAMS, true, false, 0, true, false, 0);
+    g_cam = CAM::CREATE_CAMERA(kDefaultScriptedCamera, false);
+    CAM::SET_CAM_ACTIVE(g_cam, true);
+    CAM::RENDER_SCRIPT_CAMS(true, false, 0, true, false, 0);
     QueryPerformanceCounter(&g_last_tick);
     g_first_sim_time = -1;
     g_view = View::Fpv;
@@ -533,7 +487,7 @@ void start() {
     st.struct_size = sizeof st;
     fpv.fpv_input_get_status(&st);
     fpvlog::write("drone launched at %.2f %.2f %.2f heading %.1f, cam %d, input %d '%s'%s", g_spawn_pos[0],
-                  g_spawn_pos[1], g_spawn_pos[2], heading, g_cam, int(st.source), st.device_name,
+                  g_spawn_pos[1], g_spawn_pos[2], heading * kRadToDeg, g_cam, int(st.source), st.device_name,
                   st.needs_setup ? " (needs setup)" : "");
 }
 
@@ -543,12 +497,12 @@ void stop() {
     radio::stop();
     dvr::stop();
     if (g_cam) {
-        shv::call(nat::RENDER_SCRIPT_CAMS, false, false, 0, true, false, 0);
-        shv::call(nat::SET_CAM_ACTIVE, g_cam, false);
-        shv::call(nat::DESTROY_CAM, g_cam, false);
+        CAM::RENDER_SCRIPT_CAMS(false, false, 0, true, false, 0);
+        CAM::SET_CAM_ACTIVE(g_cam, false);
+        CAM::DESTROY_CAM(g_cam, false);
         g_cam = 0;
     }
-    shv::call(nat::CLEAR_FOCUS);
+    STREAMING::CLEAR_FOCUS();
     delete_prop();
     gear::stop(g_ped);
     race::stop();
@@ -556,7 +510,7 @@ void stop() {
     hold_player(false);
     if (g_drone) {
         fpv.fpv_world_set_raycast_callback(nullptr, nullptr);
-        world::ignore_entity(0);
+        world::ignore_entity(Entity{});
         fpv.fpv_drone_delete(g_drone);
         g_drone = nullptr;
     }
@@ -572,8 +526,8 @@ int g_respawn_wait = 0;  // ticks left to wait for the launch spot's ground
 void respawn() { g_respawn_wait = 120; }
 
 void respawn_when_loaded() {
-    shv::call(nat::SET_FOCUS_POS_AND_VEL, g_spawn_pos[0], g_spawn_pos[1], g_spawn_pos[2], 0.0f, 0.0f, 0.0f);
-    shv::call(nat::REQUEST_COLLISION_AT_COORD, g_spawn_pos[0], g_spawn_pos[1], g_spawn_pos[2]);
+    STREAMING::SET_FOCUS_POS_AND_VEL(shv::vec(g_spawn_pos), shv::vec(0, 0, 0));
+    STREAMING::REQUEST_COLLISION_AT_COORD(shv::vec(g_spawn_pos));
     float origin[3] = {g_spawn_pos[0], g_spawn_pos[1], g_spawn_pos[2] + 1.0f}, down[3] = {0, 0, -1};
     fpv_raycast_hit hit{};
     const bool ground = world::raycast(nullptr, origin, down, 3.0f, &hit) != 0;
@@ -592,20 +546,6 @@ void respawn_when_loaded() {
 // GTA's frame (X right, Y forward, Z up): roll about the view axis first, then
 // pitch, then heading. Its bottom row is (-cos p sin r, sin p, cos p cos r)
 // across right, forward, up, and forward is (-sin yaw cos p, cos yaw cos p, sin p).
-// ponytail: derived, not measured. If a banked drone tilts the horizon the
-// wrong way in game, swap the roll sign or try order 5 here.
-void basis_to_euler(const float f[3], const float u[3], const float r[3], float *pitch, float *roll, float *heading) {
-    float fz = f[2] < -1 ? -1 : f[2] > 1 ? 1 : f[2];
-    *pitch = std::asin(fz) * kRadToDeg;
-    if (std::fabs(fz) < 0.9999f) {
-        *roll = std::atan2(-r[2], u[2]) * kRadToDeg;
-        *heading = std::atan2(-f[0], f[1]) * kRadToDeg;
-    } else {  // straight up or down: heading and roll share an axis, put it all in heading
-        *roll = 0;
-        *heading = std::atan2(r[1], r[0]) * kRadToDeg;
-    }
-}
-
 bool active() { return g_drone != nullptr; }
 
 Status status() {
@@ -620,9 +560,9 @@ bool osd_frame(fpv_frame *out) {
     return true;
 }
 
-uint32_t prop_model(float yaw[4]) {
+uint64_t prop_model(float yaw[4]) {
     std::copy(g_prop_yaw, g_prop_yaw + 4, yaw);
-    return g_prop ? shv::call<uint32_t>(nat::GET_ENTITY_MODEL, g_prop) : 0;
+    return g_prop.valid() ? shv::entity_model(g_prop) : 0;
 }
 
 double flight_seconds() {
@@ -672,7 +612,7 @@ LensState lens_state() {
 void move_player_here() {
     float pos[3] = {g_frame.position[0], g_frame.position[1], g_frame.position[2]};
     const float *f = g_frame.camera.forward;
-    float heading = (f[0] * f[0] + f[1] * f[1] > 1e-6f) ? std::atan2(-f[0], f[1]) * kRadToDeg : 0;
+    float heading = (f[0] * f[0] + f[1] * f[1] > 1e-6f) ? std::atan2(-f[0], f[1]) : 0;  // radians
     // Stand on whatever is under the drone (roof, road, floor); the probe
     // already ignores the player. Fall back to the drone's own height.
     float origin[3] = {pos[0], pos[1], pos[2] + 0.5f}, down[3] = {0, 0, -1};
@@ -680,11 +620,10 @@ void move_player_here() {
     bool ground = world::raycast(nullptr, origin, down, 300.0f, &hit) != 0;
     float z = ground ? origin[2] - hit.distance : pos[2];
     stop();
-    shv::call(nat::SET_ENTITY_COORDS, g_ped, pos[0], pos[1], z + 1.0f, false, false, false, false);
-    shv::call(nat::SET_ENTITY_HEADING, g_ped, heading);
-    shv::call(nat::SET_GAMEPLAY_CAM_RELATIVE_HEADING, 0.0f);
+    ENTITY::SET_ENTITY_COORDS(g_ped, shv::vec(pos[0], pos[1], z + 1.0f), false, false, false, false, 0.0f);
+    ENTITY::SET_ENTITY_HEADING(g_ped, heading);
     fpvlog::write("moved the player to the drone: %.2f %.2f %.2f (ground %s) heading %.1f", pos[0], pos[1], z,
-                  ground ? "hit" : "missed", heading);
+                  ground ? "hit" : "missed", heading * kRadToDeg);
 }
 
 void toggle() {
@@ -715,14 +654,13 @@ void tick() {
     g_last_tick = now;
     if (dt > 0.1f) dt = 0.1f;
 
-    // The HUD would cover the FPV feed, and the game must not read the flight
-    // keys (or a gamepad) as walking, the phone or weapons. Esc still pauses.
-    shv::call(nat::HIDE_HUD_AND_RADAR_THIS_FRAME);
-    shv::call(nat::DISABLE_ALL_CONTROL_ACTIONS, 0);
-    shv::call(nat::ENABLE_CONTROL_ACTION, 0, nat::INPUT_FRONTEND_PAUSE, true);
-    shv::call(nat::ENABLE_CONTROL_ACTION, 0, nat::INPUT_FRONTEND_PAUSE_ALTERNATE, true);
+    // The game must not read the flight keys (or a pad's d-pad, A and B) as
+    // walking, the phone or weapons: ViceHook holds them back this frame.
+    // ponytail: Esc is held back too, and the HUD stays (GTA VI has no
+    // HIDE_HUD_AND_RADAR_THIS_FRAME); the mod's F7 stops the flight.
+    blockGameInput(VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV);
 
-    if (shv::call<bool>(nat::IS_ENTITY_DEAD, g_ped, false)) {
+    if (ENTITY::IS_ENTITY_DEAD(g_ped)) {
         fpvlog::write("player died, drone stopped");
         stop();
         return;
@@ -760,8 +698,7 @@ void tick() {
     if (g_respawn_wait > 0)
         respawn_when_loaded();
     else
-        shv::call(nat::SET_FOCUS_POS_AND_VEL, frame.position[0], frame.position[1], frame.position[2],
-                  frame.velocity[0], frame.velocity[1], frame.velocity[2]);
+        STREAMING::SET_FOCUS_POS_AND_VEL(shv::vec(frame.position), shv::vec(frame.velocity));
 
     const bool fpv_view = g_view == View::Fpv;
     apply_camera(fpv_view ? frame.camera : g_view == View::Chase ? frame.chase_camera : frame.los_camera, fpv_view);
@@ -793,7 +730,8 @@ void tick() {
     if (log_timer > 1.0f) {
         log_timer = 0;
         float pitch, roll, heading;
-        basis_to_euler(frame.camera.forward, frame.camera.up, frame.camera.right, &pitch, &roll, &heading);
+        shv::basis_to_euler(frame.camera.forward, frame.camera.up, frame.camera.right, &pitch, &roll, &heading);
+        pitch *= kRadToDeg, roll *= kRadToDeg, heading *= kRadToDeg;  // the log in degrees
         fpvlog::write("drone pos %.2f %.2f %.2f rot p %.1f r %.1f h %.1f flags 0x%x alt %.2f thr %.2f fov %.1f near %.3f "
                       "arm '%s'",
                       frame.position[0], frame.position[1], frame.position[2], pitch, roll, heading, frame.flags,

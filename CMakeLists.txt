@@ -15,6 +15,17 @@ set(LIBFPV_DLL "${LIBFPV_DIR}/build/win/libfpv.dll" CACHE FILEPATH "libfpv x86_6
 set(LARPCITY_DIR "" CACHE PATH
     "LarpCity's folder, the one with bin and mods (set with -DLARPCITY_DIR=...)")
 
+# ViceHook.dll's import library, made from its export list: the mod links
+# against the DLL LarpCity's plugin host has already loaded.
+find_program(DLLTOOL NAMES dlltool x86_64-w64-mingw32-dlltool REQUIRED)
+set(VICEHOOK_IMPLIB "${CMAKE_BINARY_DIR}/libvicehook.a")
+add_custom_command(OUTPUT "${VICEHOOK_IMPLIB}"
+  COMMAND "${DLLTOOL}" --def "${CMAKE_SOURCE_DIR}/third_party/vicehook/ViceHook.def" --dllname ViceHook.dll
+          --output-lib "${VICEHOOK_IMPLIB}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/third_party/vicehook/ViceHook.def"
+  VERBATIM)
+add_custom_target(vicehook_implib DEPENDS "${VICEHOOK_IMPLIB}")
+
 # ViceCityFPV.asi: loader that owns the ViceHook script and the ReShade
 # add-on registration, and hot-reloads the core.
 add_library(vicecity_fpv_loader SHARED src/loader.cpp src/shv.cpp src/log.cpp)
@@ -45,6 +56,10 @@ target_compile_definitions(vicecity_fpv_core PRIVATE FPVLOG_APPEND)
 
 foreach(target vicecity_fpv_loader vicecity_fpv_core)
   target_include_directories(${target} PRIVATE src "${LIBFPV_DIR}/include")
+  # ViceHook's SDK (MIT; natives.h is CC BY 4.0, see third_party/vicehook/README.md)
+  target_include_directories(${target} SYSTEM PRIVATE third_party/vicehook/inc)
+  add_dependencies(${target} vicehook_implib)
+  target_link_libraries(${target} PRIVATE "${VICEHOOK_IMPLIB}")
   # Vendored ReShade 6.8.0 + ImGui 1.92.5 headers; SYSTEM hides their MSVC-only warnings.
   target_include_directories(${target} SYSTEM PRIVATE third_party/reshade/include third_party/reshade/imgui)
   # libfpv.dll is loaded at runtime; the header is only used for declarations.

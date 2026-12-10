@@ -1,5 +1,7 @@
 #include "osd.h"
 
+#include "log.h"
+
 #include <windows.h>
 
 #include <atomic>
@@ -80,10 +82,7 @@ void draw_race(ImDrawList *dl, const render::Rect &r) {
 std::atomic<int> g_sticks{-1};  // [View] StickOverlay, -1: not read yet
 
 std::string ini_path() {
-    char path[MAX_PATH];
-    DWORD n = GetModuleFileNameA(nullptr, path, MAX_PATH);
-    std::string dir(path, n);
-    return dir.substr(0, dir.find_last_of("\\/")) + "\\ViceCityFPV.ini";
+    return fpvlog::mod_dir() + "\\ViceCityFPV.ini";
 }
 
 // The sticks, mode 2: throttle and yaw on the left, pitch and roll on the

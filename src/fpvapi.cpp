@@ -17,10 +17,7 @@ std::atomic<bool> g_loaded{false};  // the ReShade tab reads it on the render th
 bool g_failed = false;
 
 std::string game_dir() {
-    char path[MAX_PATH];
-    DWORD n = GetModuleFileNameA(nullptr, path, MAX_PATH);
-    std::string dir(path, n);
-    return dir.substr(0, dir.find_last_of("\\/"));
+    return fpvlog::mod_dir();
 }
 
 void on_fpv_log(void *, fpv_log_level level, const char *message) {

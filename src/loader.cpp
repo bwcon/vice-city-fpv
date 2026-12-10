@@ -23,8 +23,9 @@ __declspec(dllexport) const char *DESCRIPTION = "FPV drone with real Betaflight 
 
 namespace {
 
-const char *const kCore = "ViceCityFPV.core.dll";
-const char *const kLiveCopy = "ViceCityFPV.core.live.dll";
+// Beside the loader, in the mod's folder (not the process's working folder)
+const std::string kCore = fpvlog::mod_dir() + "\\ViceCityFPV.core.dll";
+const std::string kLiveCopy = fpvlog::mod_dir() + "\\ViceCityFPV.core.live.dll";
 
 using CoreFn = void (*)();
 using CoreTabFn = void (*)(reshade::api::effect_runtime *, const imgui_function_table *);
@@ -141,7 +142,7 @@ DWORD WINAPI early_register(LPVOID) {
 
 bool core_changed() {
     WIN32_FILE_ATTRIBUTE_DATA data;
-    if (!GetFileAttributesExA(kCore, GetFileExInfoStandard, &data)) return false;
+    if (!GetFileAttributesExA(kCore.c_str(), GetFileExInfoStandard, &data)) return false;
     if (CompareFileTime(&data.ftLastWriteTime, &g_core_time) == 0) return false;
     g_core_time = data.ftLastWriteTime;
     return true;
@@ -163,13 +164,13 @@ void unload_core() {
 
 void load_core() {
     unload_core();
-    if (!CopyFileA(kCore, kLiveCopy, FALSE)) {
-        fpvlog::write("loader: cannot copy %s (error %lu)", kCore, GetLastError());
+    if (!CopyFileA(kCore.c_str(), kLiveCopy.c_str(), FALSE)) {
+        fpvlog::write("loader: cannot copy %s (error %lu)", kCore.c_str(), GetLastError());
         return;
     }
-    HMODULE core = LoadLibraryA(kLiveCopy);
+    HMODULE core = LoadLibraryA(kLiveCopy.c_str());
     if (!core) {
-        fpvlog::write("loader: cannot load %s (error %lu)", kLiveCopy, GetLastError());
+        fpvlog::write("loader: cannot load %s (error %lu)", kLiveCopy.c_str(), GetLastError());
         return;
     }
     auto get = [core](const char *name) { return reinterpret_cast<void *>(GetProcAddress(core, name)); };

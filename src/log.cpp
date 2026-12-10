@@ -8,15 +8,25 @@
 
 namespace fpvlog {
 
+std::string mod_dir() {
+    HMODULE self = nullptr;
+    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       reinterpret_cast<LPCSTR>(&mod_dir), &self);
+    char path[MAX_PATH];
+    DWORD n = GetModuleFileNameA(self, path, MAX_PATH);
+    std::string p(path, n);
+    return p.substr(0, p.find_last_of("\\/"));
+}
+
 void write(const char *fmt, ...) {
     static std::mutex mutex;
     // The loader and the core both write this file, so both append; only the
     // loader starts it afresh.
     static FILE *file = [] {
 #ifndef FPVLOG_APPEND
-        if (FILE *f = std::fopen("ViceCityFPV.log", "w")) std::fclose(f);
+        if (FILE *f = std::fopen((mod_dir() + "\\ViceCityFPV.log").c_str(), "w")) std::fclose(f);
 #endif
-        return std::fopen("ViceCityFPV.log", "a");
+        return std::fopen((mod_dir() + "\\ViceCityFPV.log").c_str(), "a");
     }();
     if (!file) return;
 
