@@ -89,8 +89,8 @@ bool g_spins = false;                          // g_prop has them
 constexpr float kHubX = 0.089f, kHubY = 0.069f, kHubZ = 0.005f;
 constexpr float kMaxVisualRpm = 900.0f;
 
-// Candidate drone models, tried in order; the one whose size fits best wins
-// (the log lists which exist). Override with [Drone] Model= in ViceCityFPV.ini.
+// Candidate drone models, tried in order: the first one in the game wins (the
+// log lists which exist). Override with [Drone] Model= in ViceCityFPV.ini.
 // Vice City's race drones (vehicles, the Planes archive): dzy200 is the one the
 // drone races seat the player in.
 const char *const kPropCandidates[] = {"dzy200", "dzy80"};
@@ -158,21 +158,19 @@ uint64_t pick_prop_model(const DroneSettings &s, SizeClass size) {
         if (shv::model_valid(key)) return key;
         fpvlog::write("drone model '%s' from ViceCityFPV.ini is not in the game", s.model.c_str());
     }
-    (void)size;  // ponytail: one model for every size until the mod has its own 5" and whoop models
-    // The game cannot scale an entity, so pick the model whose size fits best.
-    uint64_t chosen = 0;
-    float best = 1e9f;
+    // ponytail: one model for every size until the mod has its own 5" and whoop
+    // models. dzy200, the drone races' own drone, looks closest to a 5" quad
+    // (dzy80 is a crude whoop); TargetSize waits for those models.
+    (void)size;
     for (const char *name : kPropCandidates) {
         uint64_t key = shv::model_key(name);
-        if (!shv::model_valid(key) || !shv::load_model(key)) {
-            fpvlog::write("drone model candidate %s: missing", name);
-            continue;
+        if (shv::model_valid(key)) {
+            fpvlog::write("drone model %s", name);
+            return key;
         }
-        float span = model_span(key), miss = std::fabs(span - s.target_size);
-        fpvlog::write("drone model candidate %s: %.2f m across", name, span);
-        if (miss < best) best = miss, chosen = key;
+        fpvlog::write("drone model candidate %s: missing", name);
     }
-    return chosen;
+    return 0;
 }
 
 void spawn_prop(const float pos[3], SizeClass size) {
