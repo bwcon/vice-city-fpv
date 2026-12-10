@@ -137,7 +137,7 @@ void read_bezel_rect() {
     char buf[96];
     GetPrivateProfileStringA("View", "BezelRect", "", buf, sizeof buf, ini.c_str());
     if (!buf[0]) {
-        std::snprintf(buf, sizeof buf, "0.0735,0.0860,0.9255,0.9238");
+        std::snprintf(buf, sizeof buf, "0.0560,0.0842,0.9440,0.9032");
         WritePrivateProfileStringA("View", "BezelRect", buf, ini.c_str());
     }
     float r[4];
