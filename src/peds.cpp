@@ -47,6 +47,11 @@ struct Person {
 std::vector<Person> g_people;
 DWORD g_next_scan = 0;
 float g_last_vel[3] = {0, 0, 0}, g_vel[3] = {0, 0, 0};
+float g_drone_pos[3] = {0, 0, 0};
+bool g_have_drone = false;
+// A real quad's hit from this much energy makes a person stumble (under the
+// knock-over's 40 J): a 5" at about 4 m/s.
+constexpr float kStumbleEnergy = 4.0f;
 
 Person &person(Entity e) {
     for (Person &p : g_people)
@@ -68,11 +73,11 @@ float length(const float v[3]) { return std::sqrt(v[0] * v[0] + v[1] * v[1] + v[
 // "relax" (the type "script" says yes but nobody falls), then the min and max
 // time limp in ms; other types read up to +0x80 (as LarpFPV found).
 constexpr uint64_t kRequestRagdoll = 0x54B629567F80CD9Aull;
-bool request_ragdoll(Entity e) {
+bool request_ragdoll(Entity e, uint32_t min_ms = 2500, uint32_t max_ms = 3500) {
     static int exists = -1;
     if (exists < 0) exists = nativeExists(kRequestRagdoll) ? 1 : 0;
     if (!exists) return false;
-    alignas(16) uint32_t params[64] = {0x4349E22Bu, 2500u, 3500u};
+    alignas(16) uint32_t params[64] = {0x4349E22Bu, min_ms, max_ms};
     return vh::invoke<BOOL>(kRequestRagdoll, e, reinterpret_cast<Any>(params)) != 0;
 }
 
@@ -80,7 +85,8 @@ bool request_ragdoll(Entity e) {
 
 void tick(const float pos[3], const float vel[3], float mass_kg) {
     load_options();
-    for (int i = 0; i < 3; ++i) g_last_vel[i] = g_vel[i], g_vel[i] = vel[i];
+    for (int i = 0; i < 3; ++i) g_last_vel[i] = g_vel[i], g_vel[i] = vel[i], g_drone_pos[i] = pos[i];
+    g_have_drone = true;
     const DWORD now = GetTickCount();
     for (Person &p : g_people)
         if (p.restore_ragdoll && now >= p.restore_ragdoll) {
@@ -93,10 +99,18 @@ void tick(const float pos[3], const float vel[3], float mass_kg) {
 
     // The nearest person; out: the ped handle (16 bytes in Vice City).
     Entity e;
-    if (!PED::GET_CLOSEST_PED(shv::vec(pos), g_t.look_range, true, true, reinterpret_cast<Any>(&e), false, false,
-                              false, false) ||
-        !may_react(e))
+    const bool found = PED::GET_CLOSEST_PED(shv::vec(pos), g_t.look_range, true, true, reinterpret_cast<Any>(&e),
+                                            false, false, false, false) != 0;
+    static DWORD next_note = 0;
+    if (!found || !may_react(e)) {
+        if (now >= next_note) {  // why nobody looks: for tuning GET_CLOSEST_PED
+            next_note = now + 10000;
+            fpvlog::write("peds: look: GET_CLOSEST_PED %s (handle %llx:%llx)%s", found ? "found one" : "found nobody",
+                          (unsigned long long)e.a, (unsigned long long)e.b,
+                          found ? ", left alone (player, mission or dead)" : "");
+        }
         return;
+    }
     Person &p = person(e);
     if (now < p.next_look) return;
     const shv::Vec3 at = ENTITY::GET_ENTITY_COORDS(e, false);
@@ -139,7 +153,17 @@ void on_impact(uint32_t object_id, float mass_kg) {
         p.restore_ragdoll = now + 1500;
     }
     if (hp > 0) ENTITY::SET_ENTITY_HEALTH(e, std::max(0, before - hp), Entity{}, false, false);
+    // Whatever the damage, the person noticed: they turn to face the drone, and
+    // a solid hit from a real quad (not a whoop) makes them stumble briefly.
+    if (g_have_drone) TASK::TASK_TURN_PED_TO_FACE_COORD(e, shv::vec(g_drone_pos), 2500);
+    p.next_look = now + 8000;
+    const bool stumble = !knock && g_opt.knock && mass_kg >= g_t.ragdoll_min_mass_kg && energy >= kStumbleEnergy;
     bool fell = false;
+    if (stumble) {
+        PED::SET_PED_CAN_RAGDOLL(e, true);
+        p.restore_ragdoll = 0;
+        fell = request_ragdoll(e, 600, 900);
+    }
     if (knock) {
         PED::SET_PED_CAN_RAGDOLL(e, true);
         p.restore_ragdoll = 0;
@@ -147,7 +171,7 @@ void on_impact(uint32_t object_id, float mass_kg) {
     }
     fpvlog::write("peds: hit at %.1f m/s (%.0f km/h), drone %.0f g, %.1f J: %d HP of %d (health %d -> %d), knocked over %s",
                   speed, speed * 3.6f, mass_kg * 1000, energy, hp, max_hp, before, ENTITY::GET_ENTITY_HEALTH(e),
-                  knock ? (fell ? "yes" : "asked, refused") : "no");
+                  knock ? (fell ? "yes" : "asked, refused") : stumble ? (fell ? "stumbled" : "stumble refused") : "no");
 }
 
 void stop() {
@@ -155,6 +179,7 @@ void stop() {
         if (p.restore_ragdoll && ENTITY::DOES_ENTITY_EXIST(p.e)) PED::SET_PED_CAN_RAGDOLL(p.e, true);
     g_people.clear();
     g_next_scan = 0;
+    g_have_drone = false;
 }
 
 }  // namespace peds
