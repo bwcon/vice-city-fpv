@@ -81,6 +81,10 @@ set(INSTALL_TREE "${CMAKE_BINARY_DIR}/install")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)  # with Pillow and NumPy, for the OSD font
 # Betaflight's default font (GPL-3.0) gives the OSD font its icons
 set(OSD_FONT_BASE "${LIBFPV_DIR}/assets/fonts/betaflight-default.mcm")
+# The icon sheets' cells to Betaflight glyph slots (tools/osd_icons_prompt.txt);
+# sheet 1 follows the font tool's own ICON_SLOTS
+set(OSD_ARROWS "1=0x60,2=0x61,3=0x62,4=0x63,5=0x64,6=0x65,7=0x66,8=0x67,9=0x68,10=0x69,11=0x6A,12=0x6B,13=0x6C,14=0x6D,15=0x6E,16=0x6F")
+set(OSD_SYMBOLS "1=0x90,2=0x91,3=0x92,4=0x93,5=0x94,6=0x95,7=0x96,8=0x24,9=0x71,10=0x1E+0x1F,11=0x75,12=0x76,13=0x02,14=0x03,15=0x14,16=0x15")
 add_custom_target(package
   COMMAND ${CMAKE_COMMAND} -E make_directory "${INSTALL_TREE}/mods/ViceCityFPV"
           "${INSTALL_TREE}/bin/reshade-shaders/Shaders" "${INSTALL_TREE}/bin/reshade-shaders/Textures"
@@ -93,7 +97,11 @@ add_custom_target(package
           "${INSTALL_TREE}/bin/reshade-shaders/Textures/"
   # the OSD font (libfpv copies it from here into its data folder's fonts)
   COMMAND Python3::Interpreter -I "${CMAKE_SOURCE_DIR}/tools/make_osd_font.py" "${OSD_FONT_BASE}"
-          "${CMAKE_BINARY_DIR}/osd-font/VICE_CITY_NEON" --package "${INSTALL_TREE}/mods/ViceCityFPV/fonts"
+          "${CMAKE_BINARY_DIR}/osd-font/VICE_CITY_NEON"
+          "${CMAKE_BINARY_DIR}/osd-font/preview.png" "${CMAKE_SOURCE_DIR}/assets/osd/OSD Icon Sheet 1.jpeg" -
+          --more "${CMAKE_SOURCE_DIR}/assets/osd/OSD Icon Sheet 2.jpeg" "${OSD_ARROWS}"
+          --more "${CMAKE_SOURCE_DIR}/assets/osd/OSD Icon Sheet 3.jpeg" "${OSD_SYMBOLS}"
+          --package "${INSTALL_TREE}/mods/ViceCityFPV/fonts"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/assets/osd/fonts/TiltNeon-OFL.txt"
           "${CMAKE_SOURCE_DIR}/assets/osd/fonts/Yellowtail-LICENSE.txt" "${INSTALL_TREE}/mods/ViceCityFPV/fonts/VICE_CITY_NEON/"
   DEPENDS vicecity_fpv_loader vicecity_fpv_core

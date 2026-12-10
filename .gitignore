@@ -13,3 +13,6 @@ dist/
 
 # Typodermic EULA forbids sharing the Pricedown font
 assets/osd/pricedown-font/
+# Rockstar licence: GTAArtDeco may not be converted or shared
+assets/osd/fonts/GTAArtDeco-Font-Family/
+assets/osd/GTAArtDeco-Font-Family.zip

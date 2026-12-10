@@ -23,6 +23,9 @@ FONTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets",
 FONT = os.path.join(FONTS, "TiltNeon[XROT,YROT].ttf")
 LOGO_FONT = os.path.join(FONTS, "Yellowtail-Regular.ttf")
 LOGO_TEXT = "Vice City FPV"
+# The boot logo as art (tools/cutout.py's transparent PNG); without it,
+# LOGO_TEXT in LOGO_FONT.
+LOGO_IMAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "osd", "boot-logo.png")
 CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ !%'()*+,-./:;<=>?#"
 SS = 4  # supersampling
 
@@ -377,8 +380,16 @@ def draw_arrow(arrow, w, h):
 
 
 def draw_logo(w, h):
-    """24 x 4 cells: LOGO_TEXT in the script font, pink, with a cyan neon glow."""
+    """24 x 4 cells: LOGO_IMAGE fitted in, or LOGO_TEXT in the script font,
+    pink, with a cyan neon glow."""
     W, H = w * 24 * SS, h * 4 * SS
+    if os.path.exists(LOGO_IMAGE):
+        art = Image.open(LOGO_IMAGE).convert("RGBA")
+        scale = min(W / art.width, H / art.height)
+        art = art.resize((max(1, round(art.width * scale)), max(1, round(art.height * scale))), Image.LANCZOS)
+        img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        img.alpha_composite(art, ((W - art.width) // 2, (H - art.height) // 2))
+        return img.resize((w * 24, h * 4), Image.LANCZOS)
     probe = ImageDraw.Draw(Image.new("L", (1, 1)))
     size = H
     while True:  # largest size that fits with room for the glow
