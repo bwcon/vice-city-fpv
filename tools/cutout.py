@@ -12,6 +12,7 @@ the art.
 import sys
 
 import numpy as np
+from scipy import ndimage
 from PIL import Image, ImageDraw, ImageFilter
 
 
@@ -19,15 +20,21 @@ def cutout(src, crop=False):
     img = Image.open(src).convert("RGB")
     rgb = np.asarray(img).astype(np.float32) / 255.0
     bright = rgb.max(axis=2)
-    # The background: near-black pixels reached from the edges. What it does
-    # not reach is the art itself, kept solid with its own colours (dark parts
-    # included: a bee's black stripes are not background).
-    dark = Image.fromarray(((bright < 0.30) * 255).astype(np.uint8), "L").copy()  # writable
-    for x, y in ((0, 0), (dark.width - 1, 0), (0, dark.height - 1), (dark.width - 1, dark.height - 1)):
-        if dark.getpixel((x, y)) == 255:
-            ImageDraw.floodfill(dark, (x, y), 128)
-    solid = np.asarray(dark) != 128
-    solid = np.asarray(Image.fromarray((solid * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.5))) / 255.0
+    # The background: dark pixels reached from the edges, plus enclosed areas
+    # that are near-black and not tiny (a letter's counter, the gap between
+    # two letters). What is left is the art itself, kept solid with its own
+    # colours, dark parts included (a bee's black stripes are not that dark).
+    labels, _ = ndimage.label(bright < 0.30)
+    edge = np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))
+    background = np.isin(labels, edge[edge > 0])
+    holes, count = ndimage.label((bright < 0.08) & ~background)
+    if count:
+        sizes = ndimage.sum(np.ones_like(bright), holes, range(1, count + 1))
+        big = np.nonzero(sizes > bright.size * 0.0005)[0] + 1
+        hole = np.isin(holes, big)
+        # its dark rim too, so no dark ring is left around it
+        background |= ndimage.binary_dilation(hole, iterations=4) & (bright < 0.30)
+    solid = np.asarray(Image.fromarray((~background * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.5))) / 255.0
     # In the background, a glow keeps its light: alpha from its brightness,
     # black divided out, as a screen blend would show it. JPEG noise in the
     # black (under 6%) goes.
