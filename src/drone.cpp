@@ -524,7 +524,10 @@ void stop() {
 // drone reset onto missing ground falls through it: stream the spot back in
 // first, then reset (respawn_when_loaded, every tick).
 int g_respawn_wait = 0;  // ticks left to wait for the launch spot's ground
-void respawn() { g_respawn_wait = 120; }
+void respawn() {
+    if (g_respawn_wait == 0) fpvlog::write("respawn requested");
+    g_respawn_wait = 120;
+}
 
 void respawn_when_loaded() {
     STREAMING::SET_FOCUS_POS_AND_VEL(shv::vec(g_spawn_pos), shv::vec(0, 0, 0));
@@ -536,7 +539,8 @@ void respawn_when_loaded() {
     if (!ground) fpvlog::write("respawn: no ground at the launch spot after 120 ticks, resetting anyway");
     g_respawn_wait = 0;
     fpv.fpv_drone_repair(g_drone);
-    fpv.fpv_drone_reset(g_drone, g_spawn_pos, g_spawn_rot);
+    fpv_result r = fpv.fpv_drone_reset(g_drone, g_spawn_pos, g_spawn_rot);
+    fpvlog::write("respawn: %s", r == FPV_OK ? "done" : fpv.fpv_last_error());
     g_first_sim_time = -1;
     race::restart();
 }
