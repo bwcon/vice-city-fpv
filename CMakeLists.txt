@@ -76,6 +76,9 @@ endforeach()
 # libfpv.dll in mods\ViceCityFPV, because LarpCity loads every .dll directly
 # in mods as a mod of its own; the lens effect in ReShade's folders under bin.
 set(INSTALL_TREE "${CMAKE_BINARY_DIR}/install")
+find_package(Python3 REQUIRED COMPONENTS Interpreter)  # with Pillow and NumPy, for the OSD font
+# Betaflight's default font (GPL-3.0) gives the OSD font its icons
+set(OSD_FONT_BASE "${LIBFPV_DIR}/assets/fonts/betaflight-default.mcm")
 add_custom_target(package
   COMMAND ${CMAKE_COMMAND} -E make_directory "${INSTALL_TREE}/mods/ViceCityFPV"
           "${INSTALL_TREE}/bin/reshade-shaders/Shaders" "${INSTALL_TREE}/bin/reshade-shaders/Textures"
@@ -86,6 +89,11 @@ add_custom_target(package
           "${INSTALL_TREE}/bin/reshade-shaders/Shaders/"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/shaders/ViceCityFPV_Bezel.png"
           "${INSTALL_TREE}/bin/reshade-shaders/Textures/"
+  # the OSD font (libfpv copies it from here into its data folder's fonts)
+  COMMAND Python3::Interpreter -I "${CMAKE_SOURCE_DIR}/tools/make_osd_font.py" "${OSD_FONT_BASE}"
+          "${CMAKE_BINARY_DIR}/osd-font/VICE_CITY_NEON" --package "${INSTALL_TREE}/mods/ViceCityFPV/fonts"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/assets/osd/fonts/TiltNeon-OFL.txt"
+          "${CMAKE_SOURCE_DIR}/assets/osd/fonts/Yellowtail-LICENSE.txt" "${INSTALL_TREE}/mods/ViceCityFPV/fonts/VICE_CITY_NEON/"
   DEPENDS vicecity_fpv_loader vicecity_fpv_core
   VERBATIM)
 

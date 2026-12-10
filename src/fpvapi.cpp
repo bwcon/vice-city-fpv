@@ -5,6 +5,7 @@
 #include <windows.h>
 
 #include <atomic>
+#include <filesystem>
 #include <string>
 
 #include "log.h"
@@ -17,6 +18,31 @@ namespace {
 
 std::atomic<bool> g_loaded{false};  // the ReShade tab reads it on the render thread
 bool g_failed = false;
+std::string g_font;  // the font last kept in the ini; "-" for libfpv's built-in ones
+
+std::string ini_path() { return fpvlog::mod_dir() + "\\ViceCityFPV.ini"; }
+
+// mods\ViceCityFPV\fonts\<name> into <data_dir>\fonts\<name>, where libfpv
+// looks for font folders: a newer mod's font replaces the copy there.
+void install_fonts(const std::string &data_dir) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    fs::path src = fs::u8path(fpvlog::mod_dir()) / "fonts";
+    if (!fs::is_directory(src, ec)) return;
+    fs::copy(src, fs::u8path(data_dir) / "fonts",
+             fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+    if (ec) fpvlog::write("fonts not installed: %s", ec.message().c_str());
+}
+
+// [View] OsdFont, this game's own: VICE_CITY_NEON until the player picks another.
+void select_font() {
+    if (!fpv.fpv_osd_set_font) return;
+    char buf[128];
+    GetPrivateProfileStringA("View", "OsdFont", "VICE_CITY_NEON", buf, sizeof buf, ini_path().c_str());
+    g_font = buf;
+    fpv_result r = fpv.fpv_osd_set_font(g_font == "-" ? "" : g_font.c_str());
+    fpvlog::write("OSD font %s: %s", g_font.c_str(), r == FPV_OK ? "selected" : fpv.fpv_last_error());
+}
 
 std::string game_dir() {
     return fpvlog::mod_dir();
@@ -30,6 +56,15 @@ void on_fpv_log(void *, fpv_log_level level, const char *message) {
 }  // namespace
 
 bool loaded() { return g_loaded; }
+
+void remember_font() {
+    if (!g_loaded || !fpv.fpv_osd_get_font) return;
+    std::string now = fpv.fpv_osd_get_font();
+    if (now.empty()) now = "-";
+    if (now == g_font) return;
+    g_font = now;
+    WritePrivateProfileStringA("View", "OsdFont", now.c_str(), ini_path().c_str());
+}
 
 fpv_osd_style osd_style() { return fpv.fpv_osd_get_style ? fpv.fpv_osd_get_style() : FPV_OSD_STYLE_ANALOG; }
 
@@ -106,6 +141,8 @@ bool load() {
     }
     // Vice City pink arm LEDs for drones with none set up yet (13: Betaflight's deep pink)
     if (fpv.fpv_led_set_default_color) fpv.fpv_led_set_default_color(13);
+    install_fonts(data_dir);
+    select_font();
     g_failed = false;
     g_loaded = true;
     fpvlog::write("libfpv %s initialised, data in %s", fpv.fpv_version_string(), data_dir.c_str());

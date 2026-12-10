@@ -2,6 +2,7 @@
 // the ViceCityFPV.asi loader calls it every script tick and every ReShade frame,
 // and hot-reloads it when a new build is deployed.
 #include "drone.h"
+#include "fpvapi.h"
 #include "keys.h"
 #include "lens.h"
 #include "log.h"
@@ -28,6 +29,7 @@ void tick() {
         fpvlog::write("first script tick");
     }
     tab::tick();
+    fpvapi::remember_font();
     // Alt+F9 is ShadowPlay's record key (and the DVR presses it): not a toggle.
     bool alt = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
     if (key_pressed(keys::vk(keys::Launch)) && !alt) drone::toggle();

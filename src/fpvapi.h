@@ -43,4 +43,9 @@ fpv_osd_style osd_style();
 // Analog <-> HD (hotkey). No-op with upstream builds.
 void toggle_osd_style();
 
+// Script fiber, every tick: an OSD font picked in the overlay (F8) is kept
+// in ViceCityFPV.ini, so this game keeps its own while others share the
+// data folder.
+void remember_font();
+
 }  // namespace fpvapi
