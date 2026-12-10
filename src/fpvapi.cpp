@@ -80,7 +80,7 @@ bool load() {
     cfg.coords = {FPV_AXIS_POS_X, FPV_AXIS_POS_Z, FPV_AXIS_POS_Y, 1.0f};
     // Prefer the loader's callback: libfpv keeps it across core reloads.
     if (auto loader_log = reinterpret_cast<fpv_log_fn>(reinterpret_cast<void *>(
-            GetProcAddress(GetModuleHandleA("GTAVE.FPV.asi"), "gtave_fpv_libfpv_log"))))
+            GetProcAddress(GetModuleHandleA("ViceCityFPV.asi"), "vicecity_fpv_libfpv_log"))))
         cfg.log = loader_log;
     else
         cfg.log = &on_fpv_log;
@@ -90,13 +90,6 @@ bool load() {
         fpvlog::write("fpv_global_init: %s (%s)", fpv.fpv_result_string(r), fpv.fpv_last_error());
         return false;
     }
-    // The mod's boot logo replaces Betaflight's glyph logo in the OSD.
-    const std::string logo = game_dir() + "\\GTAVE.FPV.logo.png";
-    if (fpv.fpv_osd_set_logo && GetFileAttributesA(logo.c_str()) != INVALID_FILE_ATTRIBUTES &&
-        fpv.fpv_osd_set_logo(logo.c_str()) != FPV_OK)
-        fpvlog::write("OSD logo: %s", fpv.fpv_last_error());
-    // Green arm LEDs for models that have none set up yet (6: Betaflight's green).
-    if (fpv.fpv_led_set_default_color) fpv.fpv_led_set_default_color(6);
     g_failed = false;
     g_loaded = true;
     fpvlog::write("libfpv %s initialised, data in %s", fpv.fpv_version_string(), data_dir.c_str());

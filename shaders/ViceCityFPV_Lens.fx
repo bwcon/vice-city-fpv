@@ -2,7 +2,7 @@
 // link (analog snow and torn lines, or digital freezes and macroblocks), and
 // an optional goggles bezel (a keyed photo) around the picture.
 //
-// The settings at the top show in ReShade's effect panel. The GTAVE.FPV
+// The settings at the top show in ReShade's effect panel. The ViceCityFPV
 // add-on sets the hidden uniforms below them every frame. With Active = 0
 // the image passes through unchanged, so the technique stays enabled and runs
 // after the game's other effects. The lens follows libfpv's model
@@ -16,7 +16,7 @@ uniform bool Goggles < ui_label = "Goggles"; ui_tooltip = "The goggles frame aro
 uniform float BezelSize < ui_type = "slider"; ui_label = "Goggles size"; ui_min = 0.6; ui_max = 1.4; ui_step = 0.01;
     ui_tooltip = "1 fills the window. Smaller shows black around the goggles; larger enlarges the picture and cuts the frame at the window edges."; > = 1.0;
 uniform float Fov < ui_type = "slider"; ui_label = "Camera FOV (vertical)"; ui_units = " deg"; ui_min = 60.0; ui_max = 150.0; ui_step = 1.0;
-    ui_tooltip = "The FPV camera's field of view. The same setting as the Camera page in the GTAVE.FPV tab. The default is the quad preset's (100)."; > = 100.0;
+    ui_tooltip = "The FPV camera's field of view. The same setting as the Camera page in the ViceCityFPV tab. The default is the quad preset's (100)."; > = 100.0;
 uniform int SignalLook < ui_type = "combo"; ui_label = "Video signal";
     ui_items = "Auto (follows the OSD style)\0Analog (snow, torn lines)\0Digital (blocks, freezes)\0Clean (no interference)\0";
     ui_tooltip = "How a weak link looks. Auto: analog with the analog OSD, digital with the HD OSD."; > = 0;
@@ -35,7 +35,7 @@ uniform int FrameCount < source = "framecount"; >;
 
 // The goggles bezel: a photo with its screen keyed out (tools/key_bezel.py),
 // stretched over the window (times BezelSize) and drawn on top of the picture.
-texture BezelTex < source = "GTAVE_FPV_Bezel.png"; > { Width = 2000; Height = 1116; Format = RGBA8; };
+texture BezelTex < source = "ViceCityFPV_Bezel.png"; > { Width = 2000; Height = 1116; Format = RGBA8; };
 sampler BezelSampler { Texture = BezelTex; };
 
 texture FrozenTex { Width = BUFFER_WIDTH; Height = BUFFER_HEIGHT; Format = RGBA8; };
@@ -108,7 +108,7 @@ float4 PS_Store(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target {
     return tex2D(ReShade::BackBuffer, uv);
 }
 
-technique GTAVE_FPV_Lens < ui_label = "GTAVE.FPV lens"; ui_tooltip = "Driven by the GTAVE.FPV add-on, on in the FPV view only. Keep it enabled and last."; >
+technique ViceCityFPV_Lens < ui_label = "ViceCityFPV lens"; ui_tooltip = "Driven by the ViceCityFPV add-on, on in the FPV view only. Keep it enabled and last."; >
 {
     pass Lens { VertexShader = PostProcessVS; PixelShader = PS_Lens; }
     pass Store { VertexShader = PostProcessVS; PixelShader = PS_Store; RenderTarget = FrozenTex; }

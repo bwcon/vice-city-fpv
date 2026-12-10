@@ -1,4 +1,4 @@
-// Drives the GTAVE_FPV_Lens.fx ReShade effect: the fisheye lens and the
+// Drives the ViceCityFPV_Lens.fx ReShade effect: the fisheye lens and the
 // video look, set from the latest flight frame before ReShade runs its effects.
 #pragma once
 

@@ -4,7 +4,7 @@ Usage: python -I tools/key_bezel.py <input.jpg> <output.png>
 
 The green screen becomes transparent with a soft edge, green spill on the
 edge pixels is removed, and the opening's bounding box is printed as window
-fractions for [View] BezelRect in GTAVE.FPV.ini: the FPV picture, the lens
+fractions for [View] BezelRect in ViceCityFPV.ini: the FPV picture, the lens
 and the OSD are fitted into that box, and the bezel is drawn over it.
 """
 import sys

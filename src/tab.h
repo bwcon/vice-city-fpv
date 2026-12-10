@@ -1,4 +1,4 @@
-// ReShade's "GTAVE.FPV" tab: the mod's status and libfpv's own overlay (setup
+// ReShade's "ViceCityFPV" tab: the mod's status and libfpv's own overlay (setup
 // wizard, rates, OSD layout...), drawn inside the tab with ReShade's ImGui.
 #pragma once
 

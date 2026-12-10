@@ -1,7 +1,7 @@
 """Turn a black-on-white logo into an OSD boot logo: white art with a black
 outline on a transparent background, the way OSD glyphs look.
 
-    python tools/make_logo.py logo.jpg assets/GTAVE.FPV.logo.png
+    python tools/make_logo.py logo.jpg assets/ViceCityFPV.logo.png
 """
 import sys
 

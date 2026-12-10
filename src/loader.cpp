@@ -1,4 +1,4 @@
-// GTAVE.FPV.asi: a thin loader around GTAVE.FPV.core.dll. It owns the
+// ViceCityFPV.asi: a thin loader around ViceCityFPV.core.dll. It owns the
 // ScriptHookV script, the log and the ReShade add-on registration, and reloads
 // the core when a new build is deployed (the file's timestamp changes), so the
 // game needn't restart. The core is loaded from a copy so the build can
@@ -17,14 +17,14 @@
 
 // Shown in ReShade's Add-ons tab.
 extern "C" {
-__declspec(dllexport) const char *NAME = "GTAVE.FPV";
+__declspec(dllexport) const char *NAME = "ViceCityFPV";
 __declspec(dllexport) const char *DESCRIPTION = "FPV drone with real Betaflight (libfpv) for GTA V Enhanced";
 }
 
 namespace {
 
-const char *const kCore = "GTAVE.FPV.core.dll";
-const char *const kLiveCopy = "GTAVE.FPV.core.live.dll";
+const char *const kCore = "ViceCityFPV.core.dll";
+const char *const kLiveCopy = "ViceCityFPV.core.live.dll";
 
 using CoreFn = void (*)();
 using CoreTabFn = void (*)(reshade::api::effect_runtime *, const imgui_function_table *);
@@ -57,7 +57,7 @@ void on_tab(reshade::api::effect_runtime *runtime) {
     if (g_core_tab)
         g_core_tab(runtime, imgui_function_table_instance());
     else
-        ImGui::TextUnformatted("GTAVE.FPV.core.dll is not loaded, see GTAVE.FPV.log");
+        ImGui::TextUnformatted("ViceCityFPV.core.dll is not loaded, see ViceCityFPV.log");
     ReleaseSRWLockShared(&g_core_lock);
 }
 
@@ -76,7 +76,7 @@ void keep_lens_off(reshade::api::effect_runtime *runtime) {
         g_lens_runtime = runtime;
         g_lens_active = {0};
         runtime->enumerate_uniform_variables(
-            "GTAVE_FPV_Lens.fx", [](reshade::api::effect_runtime *rt, reshade::api::effect_uniform_variable var) {
+            "ViceCityFPV_Lens.fx", [](reshade::api::effect_runtime *rt, reshade::api::effect_uniform_variable var) {
                 char name[16] = "";
                 size_t size = sizeof name;
                 rt->get_uniform_variable_name(var, name, &size);
@@ -121,7 +121,7 @@ void try_register_addon() {
         ReleaseSRWLockExclusive(&g_register_lock);
         return;
     }
-    reshade::register_overlay("GTAVE.FPV", &on_tab);  // its own tab: dockable, like other add-ons
+    reshade::register_overlay("ViceCityFPV", &on_tab);  // its own tab: dockable, like other add-ons
     reshade::register_event<reshade::addon_event::destroy_device>(&on_destroy_device);
     reshade::register_event<reshade::addon_event::reshade_overlay>(&on_overlay);
     reshade::register_event<reshade::addon_event::reshade_begin_effects>(&on_begin_effects);
@@ -175,13 +175,13 @@ void load_core() {
     auto get = [core](const char *name) { return reinterpret_cast<void *>(GetProcAddress(core, name)); };
     AcquireSRWLockExclusive(&g_core_lock);
     g_core = core;
-    g_core_tick = reinterpret_cast<CoreFn>(get("gtave_fpv_core_tick"));
-    g_core_unload = reinterpret_cast<CoreFn>(get("gtave_fpv_core_unload"));
-    g_core_tab = reinterpret_cast<CoreTabFn>(get("gtave_fpv_core_tab"));
-    g_core_overlay = reinterpret_cast<CoreTabFn>(get("gtave_fpv_core_overlay"));
-    g_core_release_device = reinterpret_cast<CoreDeviceFn>(get("gtave_fpv_core_release_device"));
-    g_core_begin_effects = reinterpret_cast<CoreRuntimeFn>(get("gtave_fpv_core_begin_effects"));
-    g_core_reloaded_effects = reinterpret_cast<CoreRuntimeFn>(get("gtave_fpv_core_reloaded_effects"));
+    g_core_tick = reinterpret_cast<CoreFn>(get("vicecity_fpv_core_tick"));
+    g_core_unload = reinterpret_cast<CoreFn>(get("vicecity_fpv_core_unload"));
+    g_core_tab = reinterpret_cast<CoreTabFn>(get("vicecity_fpv_core_tab"));
+    g_core_overlay = reinterpret_cast<CoreTabFn>(get("vicecity_fpv_core_overlay"));
+    g_core_release_device = reinterpret_cast<CoreDeviceFn>(get("vicecity_fpv_core_release_device"));
+    g_core_begin_effects = reinterpret_cast<CoreRuntimeFn>(get("vicecity_fpv_core_begin_effects"));
+    g_core_reloaded_effects = reinterpret_cast<CoreRuntimeFn>(get("vicecity_fpv_core_reloaded_effects"));
     ReleaseSRWLockExclusive(&g_core_lock);
     fpvlog::write("loader: core loaded (tick %p)", reinterpret_cast<void *>(g_core_tick));
 }
@@ -200,7 +200,7 @@ void script_main() {
 
 // libfpv's log callback lives here, not in the core, because libfpv keeps
 // calling it from its own threads across core reloads.
-extern "C" __declspec(dllexport) void gtave_fpv_libfpv_log(void *, int level, const char *message) {
+extern "C" __declspec(dllexport) void vicecity_fpv_libfpv_log(void *, int level, const char *message) {
     static const char *names[] = {"debug", "info", "warn", "error"};
     fpvlog::write("libfpv %s: %s", names[level & 3], message);
 }
@@ -209,13 +209,13 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(module);
         g_module = module;
-        fpvlog::write("GTAVE.FPV attached");
+        fpvlog::write("ViceCityFPV attached");
         shv::register_script(module, &script_main);
         if (HANDLE t = CreateThread(nullptr, 0, &early_register, nullptr, 0, nullptr)) CloseHandle(t);
     } else if (reason == DLL_PROCESS_DETACH && reserved == nullptr) {
         // Only on a real unload. At process exit ReShade may already be gone.
         if (g_addon) {
-            reshade::unregister_overlay("GTAVE.FPV", &on_tab);
+            reshade::unregister_overlay("ViceCityFPV", &on_tab);
             reshade::unregister_event<reshade::addon_event::destroy_device>(&on_destroy_device);
             reshade::unregister_event<reshade::addon_event::reshade_overlay>(&on_overlay);
             reshade::unregister_event<reshade::addon_event::reshade_begin_effects>(&on_begin_effects);

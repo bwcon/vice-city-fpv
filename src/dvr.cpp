@@ -21,7 +21,7 @@ std::string ini_path() {
     char path[MAX_PATH];
     DWORD n = GetModuleFileNameA(nullptr, path, MAX_PATH);
     std::string dir(path, n);
-    return dir.substr(0, dir.find_last_of("\\/")) + "\\GTAVE.FPV.ini";
+    return dir.substr(0, dir.find_last_of("\\/")) + "\\ViceCityFPV.ini";
 }
 
 // [DVR] Mode = shadowplay (default) or off.

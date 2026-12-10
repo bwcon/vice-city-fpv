@@ -1,6 +1,7 @@
-// Bridge to Alexander Blade's ScriptHookV (GTA V and GTA V Enhanced).
-// ScriptHookV exports MSVC-mangled free functions, and MinGW cannot link its
-// import library, so this file resolves the exports with GetProcAddress.
+// Bridge to ViceHook, the GTA VI script hook that LarpCity hosts .asi
+// plugins with. It has ScriptHookV's API (script fibers, nativeInit /
+// nativePush64 / nativeCall); this file resolves its exports with
+// GetProcAddress, so the mod links against nothing.
 #pragma once
 #include <windows.h>
 
@@ -42,9 +43,18 @@ inline void push(T value) {
     native_push(slot);
 }
 
+// A native whose GTA VI hash is not known yet (0 in natives.h): logged once
+// per hash; the call does nothing and returns a zero value.
+void missing_native(const void *site);
+
 // Natives may only be called from a script fiber (between wait() calls).
 template <typename R = void, typename... Args>
 inline R call(uint64_t hash, Args... args) {
+    if (!hash) {
+        missing_native(__builtin_return_address(0));
+        if constexpr (!std::is_void_v<R>) return R{};
+        else return;
+    }
     native_init(hash);
     (push(args), ...);
     uint64_t *result = native_call();

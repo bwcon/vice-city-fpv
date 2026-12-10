@@ -44,7 +44,7 @@ uint32_t prop_model(float yaw[4]);
 // Seconds since this flight's launch, for the goggles' recording timer. Any thread.
 double flight_seconds();
 
-// Flight options in GTAVE.FPV.ini [Drone], shown as checkboxes in the tab. Any thread.
+// Flight options in ViceCityFPV.ini [Drone], shown as checkboxes in the tab. Any thread.
 enum Option {
     NewPropsOnDisarm,  // bent props are swapped when the drone disarms (off: full realism)
     RepairOnArm,       // arming gives a full repair: props, motors and battery
@@ -59,7 +59,7 @@ void set_option(Option o, bool on);
 bool home_on_every_arm();
 void set_home_on_every_arm(bool on);
 
-// Values for GTAVE_FPV_Lens.fx. Any thread.
+// Values for ViceCityFPV_Lens.fx. Any thread.
 struct LensState {
     bool active = false;  // FPV view of a flying drone
     float k1 = 0, k2 = 0;

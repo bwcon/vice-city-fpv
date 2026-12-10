@@ -1,5 +1,5 @@
-// GTA V Enhanced FPV drone mode, powered by libfpv. This is GTAVE.FPV.core.dll;
-// the GTAVE.FPV.asi loader calls it every script tick and every ReShade frame,
+// GTA V Enhanced FPV drone mode, powered by libfpv. This is ViceCityFPV.core.dll;
+// the ViceCityFPV.asi loader calls it every script tick and every ReShade frame,
 // and hot-reloads it when a new build is deployed.
 #include "drone.h"
 #include "lens.h"
@@ -37,32 +37,32 @@ void tick() {
 
 }  // namespace
 
-extern "C" __declspec(dllexport) void gtave_fpv_core_tick() { tick(); }
+extern "C" __declspec(dllexport) void vicecity_fpv_core_tick() { tick(); }
 
 // ReShade calls, forwarded by the loader on the render thread. The ImGui
 // function table belongs to the loader's ReShade registration.
-extern "C" __declspec(dllexport) void gtave_fpv_core_tab(reshade::api::effect_runtime *runtime,
+extern "C" __declspec(dllexport) void vicecity_fpv_core_tab(reshade::api::effect_runtime *runtime,
                                                          const imgui_function_table *table) {
     imgui_function_table_instance() = table;
     tab::draw(runtime);
 }
-extern "C" __declspec(dllexport) void gtave_fpv_core_overlay(reshade::api::effect_runtime *runtime,
+extern "C" __declspec(dllexport) void vicecity_fpv_core_overlay(reshade::api::effect_runtime *runtime,
                                                              const imgui_function_table *table) {
     imgui_function_table_instance() = table;
     osd::draw(runtime);
 }
-extern "C" __declspec(dllexport) void gtave_fpv_core_begin_effects(reshade::api::effect_runtime *runtime) {
+extern "C" __declspec(dllexport) void vicecity_fpv_core_begin_effects(reshade::api::effect_runtime *runtime) {
     lens::begin_effects(runtime);
 }
-extern "C" __declspec(dllexport) void gtave_fpv_core_reloaded_effects(reshade::api::effect_runtime *runtime) {
+extern "C" __declspec(dllexport) void vicecity_fpv_core_reloaded_effects(reshade::api::effect_runtime *runtime) {
     lens::forget(runtime);
 }
-extern "C" __declspec(dllexport) void gtave_fpv_core_release_device(reshade::api::device *device) {
+extern "C" __declspec(dllexport) void vicecity_fpv_core_release_device(reshade::api::device *device) {
     render::release_device(device);
 }
 
 // Called before the loader unloads this core: leave nothing pointing into it.
-extern "C" __declspec(dllexport) void gtave_fpv_core_unload() {
+extern "C" __declspec(dllexport) void vicecity_fpv_core_unload() {
     if (drone::active()) drone::toggle();
     render::release_all();
     fpvlog::write("core unloaded");

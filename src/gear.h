@@ -12,7 +12,7 @@ void start(int ped);
 void tick(int ped);
 void stop(int ped);
 
-// [Goggles] and [Radio] in GTAVE.FPV.ini, shown in the tab. Any thread.
+// [Goggles] and [Radio] in ViceCityFPV.ini, shown in the tab. Any thread.
 struct Placement {
     bool show = true;
     float offset[3] = {0, 0, 0};    // metres, in the bone's axes

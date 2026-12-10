@@ -91,7 +91,7 @@ std::string game_dir() {
 
 fs::path races_dir() { return fs::path(game_dir()) / "fpv-data" / "races"; }
 
-std::string ini_path() { return game_dir() + "\\GTAVE.FPV.ini"; }
+std::string ini_path() { return game_dir() + "\\ViceCityFPV.ini"; }
 
 // Under g_mutex.
 void read_settings() {
@@ -166,7 +166,7 @@ std::string track_id(const Track &t) {
 // "author", "mode point_to_point" for a race that ends at its last gate, and
 // one "gate x y z heading radius" line per gate.
 std::string format(const Track &t) {
-    std::string s = "# GTAVE.FPV race v1: gate x y z heading radius (metres, degrees). The first gate is the start;\n"
+    std::string s = "# ViceCityFPV race v1: gate x y z heading radius (metres, degrees). The first gate is the start;\n"
                     "# the finish is the first gate again, or the last gate with mode point_to_point.\n";
     char buf[160];
     if (!t.name.empty()) s += "name " + t.name + "\n";
@@ -257,7 +257,7 @@ void read_bests() {
 }
 
 void write_bests() {
-    std::string text = "# GTAVE.FPV personal bests: lap <track id> <seconds>, race <track id> <laps> <seconds>\n";
+    std::string text = "# ViceCityFPV personal bests: lap <track id> <seconds>, race <track id> <laps> <seconds>\n";
     char buf[96];
     for (const auto &[key, s] : g_bests) {
         std::snprintf(buf, sizeof buf, "%s %.3f\n", key.c_str(), s);

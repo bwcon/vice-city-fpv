@@ -14,7 +14,7 @@ namespace {
 namespace api = reshade::api;
 using fpvapi::fpv;
 
-constexpr const char *kEffect = "GTAVE_FPV_Lens.fx";
+constexpr const char *kEffect = "ViceCityFPV_Lens.fx";
 
 enum Var {
     Active, LensK1, LensK2, Noise, Breakup, Digital, RectMin, RectMax,

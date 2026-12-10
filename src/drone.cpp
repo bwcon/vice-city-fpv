@@ -71,7 +71,7 @@ LensState g_lens;
 // The visible quad: a game prop that follows libfpv's pose. No collision, so
 // the world probes never hit it.
 int g_prop = 0;
-float g_prop_yaw[4] = {0, 0, 0, 1};  // model-to-drone yaw correction (GTAVE.FPV.ini)
+float g_prop_yaw[4] = {0, 0, 0, 1};  // model-to-drone yaw correction (ViceCityFPV.ini)
 
 // The mod's own models (the gtavefpv dlcpack), at real scale: the 5" quad with
 // spinning props, and the Avata for 3" quads and whoops. GTA cannot scale an
@@ -88,7 +88,7 @@ constexpr float kHubX = 0.089f, kHubY = 0.069f, kHubZ = 0.005f;
 constexpr float kMaxVisualRpm = 900.0f;
 
 // Candidate drone models, tried in order; the first one the game has wins
-// (the log lists which exist). Override with [Drone] Model= in GTAVE.FPV.ini.
+// (the log lists which exist). Override with [Drone] Model= in ViceCityFPV.ini.
 // Prop names from DurtyFree's gta-v-data-dumps ObjectList; the Terrorbyte
 // drone comes first. "rcdrone" is not in that dump: maybe a newer vehicle.
 const char *const kPropCandidates[] = {
@@ -102,7 +102,7 @@ std::string ini_path() {
     char path[MAX_PATH];
     DWORD n = GetModuleFileNameA(nullptr, path, MAX_PATH);
     std::string dir(path, n);
-    return dir.substr(0, dir.find_last_of("\\/")) + "\\GTAVE.FPV.ini";
+    return dir.substr(0, dir.find_last_of("\\/")) + "\\ViceCityFPV.ini";
 }
 
 struct DroneSettings {
@@ -162,7 +162,7 @@ uint32_t pick_prop_model(const DroneSettings &s, SizeClass size) {
     if (!s.model.empty()) {
         uint32_t hash = shv::call<uint32_t>(nat::GET_HASH_KEY, s.model.c_str());
         if (shv::call<bool>(nat::IS_MODEL_IN_CDIMAGE, hash)) return hash;
-        fpvlog::write("drone model '%s' from GTAVE.FPV.ini is not in the game", s.model.c_str());
+        fpvlog::write("drone model '%s' from ViceCityFPV.ini is not in the game", s.model.c_str());
     }
     for (const char *name : {size == Five ? "gtavefpv_falcon5" : "gtavefpv_avata2", "gtavefpv_avata2"}) {
         uint32_t own = shv::call<uint32_t>(nat::GET_HASH_KEY, name);
@@ -271,8 +271,8 @@ void quat_rotate(const float q[4], const float v[3], float out[3]) {
 // the arm, the second underneath.
 void draw_leds(const fpv_frame &frame, float reach, bool fpv_view) {
     constexpr int kMaxLights = 8;
-    float brightness = 1, glow_reach = 1;  // libfpv's "Glow brightness" and "Glow reach" sliders (LEDs page)
-    if (fpv.fpv_led_get_light) fpv.fpv_led_get_light(&brightness, &glow_reach);
+    // ponytail: fixed until the mod has its own LED light settings
+    const float brightness = 1, glow_reach = 1;
     // A corner cell centre lands halfway out along an arm of an X frame.
     const float spread = 0.55f * 0.754f * reach;
     int lights = 0;
