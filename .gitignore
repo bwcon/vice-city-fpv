@@ -1,0 +1,10 @@
+build/
+*.dll
+*.asi
+*.exe
+*.rpf
+*.wdr
+*.wft
+backups/
+dist/
+__pycache__/
