@@ -603,6 +603,9 @@ void lap_gate_start() {
     GetPrivateProfileStringA("RaceFinish", start_key().c_str(), "", buf, sizeof buf, ini_path().c_str());
     g_have_finish = std::sscanf(buf, "%f,%f,%f", &g_finish[0], &g_finish[1], &g_finish[2]) == 3 &&
                     std::hypot(g_finish[0] - g_gate0[0], g_finish[1] - g_gate0[1]) > 50.0f;
+    // home is the start line: the home arrow and distance point back to it
+    // (start() set it back to the arming point; the next launch does again)
+    fpv.fpv_gps_set_home(g_gate0);
     if (!fpv.fpv_lap_timer_set_gate) return;  // an upstream libfpv.dll
     fpv.fpv_lap_timer_set_gate(g_gate0, 1);
     fpvlog::write("race: lap timer gate 0 (start) at %.1f %.1f %.1f, %s", g_gate0[0], g_gate0[1], g_gate0[2],
@@ -646,7 +649,6 @@ void start() {
         world::ignore_entity(g_borrowed);
         world::ignore_also(g_ped);
         race_link(true);
-        lap_gate_start();
     } else {
         // Two metres in front of the player, resting on whatever is there.
         world::ignore_entity(g_ped);
@@ -682,6 +684,7 @@ void start() {
     }
     fpv.fpv_world_set_raycast_callback(&world::raycast, nullptr);
     fpv.fpv_gps_set_home(nullptr);  // home is where the drone arms, as on a real quad
+    if (g_borrowed_session) lap_gate_start();  // a race: home and gate 0 on the start line
     g_size = -1;  // the first frame spawns the model for the quad's size
     if (!g_borrowed_session) gear::start(g_ped);  // in a race the player sits in the drone
     g_was_armed = false;
