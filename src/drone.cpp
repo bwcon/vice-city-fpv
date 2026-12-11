@@ -70,6 +70,7 @@ fpv_frame g_osd_frame{};
 bool g_osd_visible = false;
 double g_flight_seconds = 0;
 LensState g_lens;
+bool g_race_hinted = false;  // false at each takeover: the race start pop-up shows again
 bool g_race_perfect = false;  // [Race] PerfectLink in a takeover: no RXLOSS, no breakup
 
 // The visible quad: a game vehicle or object that follows libfpv's pose. No
@@ -720,6 +721,26 @@ float g_waypoint_timer = 0;
 float g_reset_pos[3], g_reset_rot[4];  // where the pending respawn goes
 bool g_reset_midair = false;           // a rewind point: no ground to wait for
 
+// A pop-up at the race start: the takeover leaves the quad disarmed, and
+// Betaflight refuses to arm with the throttle up. Once at the takeover, and
+// again whenever the throttle is what blocks the arming.
+void race_start_hint(const fpv_frame &f) {
+    static bool shown = false, throttle = false;
+    if (!g_race_hinted) {
+        g_race_hinted = true;
+        shown = throttle = false;
+    }
+    if (f.flags & FPV_DRONE_ARMED) return;
+    if (!shown) {
+        shown = true;
+        showNotification("Vice City FPV: race drone is yours. Throttle down during the countdown, then arm on your switch.");
+    }
+    const bool blocked = std::strstr(f.arming_disable_text, "THROTTLE") != nullptr;
+    if (blocked && !throttle)
+        showNotification("Vice City FPV: lower the throttle to arm.");
+    throttle = blocked;
+}
+
 void note_waypoint(const fpv_frame &f, float dt) {
     g_waypoint_timer += dt;
     if (g_waypoint_timer < 0.5f) return;
@@ -889,6 +910,7 @@ void take_over(Entity race_drone) {
     if (g_drone || !race_drone.valid()) return;
     g_borrowed = race_drone;
     g_borrowed_session = true;
+    g_race_hinted = false;
     start();
 }
 
@@ -961,7 +983,10 @@ void tick() {
     }
     if (frame.sim_time < g_first_sim_time + 0.05) return;
     g_frame = frame;
-    if (g_borrowed_session) note_waypoint(frame, dt);
+    if (g_borrowed_session) {
+        note_waypoint(frame, dt);
+        race_start_hint(frame);
+    }
 
     // Stream map detail, collision and traffic around the drone, not the
     // player standing at the launch spot (around the launch spot while R waits).
