@@ -578,6 +578,55 @@ void publish_status(bool flying) {
 
 void race_link(bool racing);  // below, with respawn
 
+// Betaflight's own lap timer in a race takeover. Gate 0 is the start line,
+// where the race placed the drone: it is not the race's first gate. On a
+// loop course every pass through it is a lap. On a point-to-point course
+// (the race ends far from the start) the gate moves to the finish once the
+// drone is away from gate 0, so the "lap" is the start-to-finish time. The
+// finish is learned: where the drone was when the race ended, kept per
+// start in [RaceFinish].
+float g_gate0[3];
+bool g_gate_moved = false;
+float g_finish[3];
+bool g_have_finish = false;
+
+std::string start_key() {
+    char k[48];
+    std::snprintf(k, sizeof k, "%.0f,%.0f", g_gate0[0], g_gate0[1]);
+    return k;
+}
+
+void lap_gate_start() {
+    for (int i = 0; i < 3; ++i) g_gate0[i] = g_spawn_pos[i];
+    g_gate_moved = false;
+    char buf[64];
+    GetPrivateProfileStringA("RaceFinish", start_key().c_str(), "", buf, sizeof buf, ini_path().c_str());
+    g_have_finish = std::sscanf(buf, "%f,%f,%f", &g_finish[0], &g_finish[1], &g_finish[2]) == 3 &&
+                    std::hypot(g_finish[0] - g_gate0[0], g_finish[1] - g_gate0[1]) > 50.0f;
+    if (!fpv.fpv_lap_timer_set_gate) return;  // an upstream libfpv.dll
+    fpv.fpv_lap_timer_set_gate(g_gate0, 1);
+    fpvlog::write("race: lap timer gate 0 (start) at %.1f %.1f %.1f, %s", g_gate0[0], g_gate0[1], g_gate0[2],
+                  g_have_finish ? "finish known: point to point" : "a loop (or the finish not known yet)");
+}
+
+void lap_gate_tick(const fpv_frame &f) {
+    if (!g_have_finish || g_gate_moved || !fpv.fpv_lap_timer_set_gate) return;
+    if (std::hypot(f.position[0] - g_gate0[0], f.position[1] - g_gate0[1]) < 30.0f) return;
+    fpv.fpv_lap_timer_set_gate(g_finish, 0);  // the timer runs: the finish ends the "lap"
+    g_gate_moved = true;
+    fpvlog::write("race: lap timer gate moved to the finish at %.1f %.1f %.1f", g_finish[0], g_finish[1], g_finish[2]);
+}
+
+// ponytail: any race end counts, a race given up halfway too; the next
+// finished race writes the right spot again
+void lap_gate_finish_learned(const float pos[3]) {
+    if (std::hypot(pos[0] - g_gate0[0], pos[1] - g_gate0[1]) < 50.0f) return;  // a loop: gate 0 is the finish
+    char v[64];
+    std::snprintf(v, sizeof v, "%.1f,%.1f,%.1f", pos[0], pos[1], pos[2]);
+    WritePrivateProfileStringA("RaceFinish", start_key().c_str(), v, ini_path().c_str());
+    fpvlog::write("race: finish for the start at %s kept: %s", start_key().c_str(), v);
+}
+
 void start() {
     if (!fpvapi::load()) {
         fpvlog::write("libfpv failed to load, no flight");
@@ -597,6 +646,7 @@ void start() {
         world::ignore_entity(g_borrowed);
         world::ignore_also(g_ped);
         race_link(true);
+        lap_gate_start();
     } else {
         // Two metres in front of the player, resting on whatever is there.
         world::ignore_entity(g_ped);
@@ -949,6 +999,7 @@ void tick() {
     // The race ended or the player got out: the race's drone goes back.
     if (g_borrowed_session && (!ENTITY::DOES_ENTITY_EXIST(g_borrowed) || !PED::IS_PED_SITTING_IN_ANY_VEHICLE(g_ped))) {
         fpvlog::write("race drone: the player is out of it, takeover ends");
+        lap_gate_finish_learned(g_frame.position);
         stop();
         return;
     }
@@ -986,6 +1037,7 @@ void tick() {
     if (g_borrowed_session) {
         note_waypoint(frame, dt);
         race_start_hint(frame);
+        lap_gate_tick(frame);
     }
 
     // Stream map detail, collision and traffic around the drone, not the

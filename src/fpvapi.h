@@ -21,7 +21,7 @@ namespace fpvapi {
 #define FPV_FORK_FUNCTIONS(X) X(fpv_shared_data_dir) X(fpv_osd_get_style) X(fpv_osd_set_style) \
     X(fpv_camera_get_fov) X(fpv_camera_set_fov) X(fpv_drone_replace_props) X(fpv_overlay_set_embedded) \
     X(fpv_osd_set_font) X(fpv_osd_get_font) X(fpv_led_set_default_color) \
-    X(fpv_set_default_betaflight_diff) X(fpv_drone_mass)
+    X(fpv_set_default_betaflight_diff) X(fpv_drone_mass) X(fpv_lap_timer_set_gate)
 
 struct Api {
 #define FPV_FN(name) decltype(&::name) name = nullptr;
