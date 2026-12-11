@@ -70,6 +70,7 @@ fpv_frame g_osd_frame{};
 bool g_osd_visible = false;
 double g_flight_seconds = 0;
 LensState g_lens;
+bool g_race_perfect = false;  // [Race] PerfectLink in a takeover: no RXLOSS, no breakup
 
 // The visible quad: a game vehicle or object that follows libfpv's pose. No
 // collision, so the world probes never hit it.
@@ -417,8 +418,9 @@ void publish_osd(const fpv_frame *frame, bool fpv_view) {
     g_lens.active = fpv_view;
     g_lens.k1 = c.distortion_k1;
     g_lens.k2 = c.distortion_k2;
-    g_lens.noise = frame->video.noise;
-    g_lens.breakup = frame->video.breakup;
+    // a race with [Race] PerfectLink: a clean picture too, no blocks or snow
+    g_lens.noise = g_race_perfect ? 0.0f : frame->video.noise;
+    g_lens.breakup = g_race_perfect ? 0.0f : frame->video.breakup;
     g_lens.digital = fpvapi::osd_style() == FPV_OSD_STYLE_HD;  // the HD OSD mode is the digital link
 }
 
@@ -738,10 +740,12 @@ void note_waypoint(const fpv_frame &f, float dt) {
 void race_link(bool racing) {
     static fpv_rc_link_config saved{};
     static bool held = false;
+    if (!racing) g_race_perfect = false;
     if (racing && !held) {
         const int on = GetPrivateProfileIntA("Race", "PerfectLink", -1, ini_path().c_str());
         if (on < 0) WritePrivateProfileStringA("Race", "PerfectLink", "1", ini_path().c_str());
         if (on == 0) return;
+        g_race_perfect = true;  // the picture too (publish)
         saved.struct_size = sizeof saved;
         if (fpv.fpv_rc_link_get_config(&saved) != FPV_OK || !saved.enabled) return;
         fpv_rc_link_config perfect = saved;
