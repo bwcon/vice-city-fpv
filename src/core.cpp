@@ -26,6 +26,8 @@ bool key_pressed(int vk) {
     return keys::merge_press(vk, pressed);  // ViceHook's events: a second source
 }
 
+bool takeover_pending = false, waiting_logged = false;
+
 void tick() {
     static bool first = true;
     if (first) {
@@ -52,18 +54,32 @@ void tick() {
         }();
         if (autotake) {
             fpvlog::write("race drone: taking it over by itself ([Race] AutoTakeover)");
-            drone::take_over(racewatch::current());
+            takeover_pending = true;
         }
     }
     if (key_pressed(keys::vk(keys::Launch)) && !alt) {
         if (racing) {
             fpvlog::write("%s pressed in a race drone: taking it over", keys::name(keys::vk(keys::Launch)));
-            drone::take_over(racewatch::current());
+            takeover_pending = true;
         } else {
             fpvlog::write("%s pressed: %s", keys::name(keys::vk(keys::Launch)), drone::active() ? "landing" : "launching");
             drone::toggle();
         }
     }
+    // The game parks the race drone below the map until the race puts it on
+    // the start line: taken over there, it would start under the ground.
+    if (!racing) {
+        takeover_pending = false;
+    } else if (takeover_pending) {
+        if (racewatch::placed()) {
+            takeover_pending = false;
+            drone::take_over(racewatch::current());
+        } else if (!waiting_logged) {
+            fpvlog::write("race drone: below the map, waiting for the race to place it");
+            waiting_logged = true;
+        }
+    }
+    if (!takeover_pending) waiting_logged = false;
     drone::tick();
     keys::end_tick();
 }

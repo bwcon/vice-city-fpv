@@ -17,4 +17,8 @@ Entity current();
 // True once, on the check after the player sat down in a race drone.
 bool just_entered();
 
+// True when the race drone is out where the race starts. Before the
+// countdown the game parks it about 110 m below the map.
+bool placed();
+
 }  // namespace racewatch

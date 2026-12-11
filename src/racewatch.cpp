@@ -21,6 +21,14 @@ bool g_just_entered = false;
 
 Entity current() { return g_drone; }
 
+bool placed() {
+    if (!g_drone.valid() || !ENTITY::DOES_ENTITY_EXIST(g_drone)) return false;
+    // ponytail: a fixed height, not a ground probe; the parked drone sat at
+    // z -108, the start line at z 1.5. Probe the ground if a race starts
+    // below -50 m.
+    return ENTITY::GET_ENTITY_COORDS(g_drone, false).z > -50.0f;
+}
+
 bool just_entered() {
     const bool e = g_just_entered;
     g_just_entered = false;
