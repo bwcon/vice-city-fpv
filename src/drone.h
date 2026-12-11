@@ -5,11 +5,18 @@
 
 #include <cstdint>
 
+#include "shv.h"
+
 namespace drone {
 
 // Launches the drone in front of the player, or returns to the player.
 // Script fiber only.
 void toggle();
+
+// Takes over a drone race's own drone: libfpv flies it from where it sits,
+// with the player still seated in it, so the race keeps its gates and timer.
+// F3 again, or leaving the drone, hands it back. Script fiber only.
+void take_over(Entity race_drone);
 
 // Once per script tick. Script fiber only.
 void tick();

@@ -40,7 +40,8 @@ void tick() {
     const bool racing = !drone::active() && racewatch::tick();
     if (key_pressed(keys::vk(keys::Launch)) && !alt) {
         if (racing) {
-            fpvlog::write("%s pressed in a race drone: taking it over is not built yet", keys::name(keys::vk(keys::Launch)));
+            fpvlog::write("%s pressed in a race drone: taking it over", keys::name(keys::vk(keys::Launch)));
+            drone::take_over(racewatch::current());
         } else {
             fpvlog::write("%s pressed: %s", keys::name(keys::vk(keys::Launch)), drone::active() ? "landing" : "launching");
             drone::toggle();

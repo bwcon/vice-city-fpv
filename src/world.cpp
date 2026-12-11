@@ -40,12 +40,35 @@ bool usable_normal(const shv::Vec3 &n, const float dir[3]) {
 
 void ignore_entity(Entity e) { g_ignore = e; }
 
+Entity g_ignore2;
+void ignore_also(Entity e) { g_ignore2 = e; }
+
 Entity entity_of(uint32_t object_id) {
     uint32_t n = object_id & 0x0fffffffu;
     return n && n < kSlots ? g_seen[n] : Entity{};
 }
 
+int raycast_once(const float origin[3], const float dir[3], float max_distance, fpv_raycast_hit *hit, Entity *hit_entity);
+
 int raycast(void *, const float origin[3], const float dir[3], float max_distance, fpv_raycast_hit *hit) {
+    float from[3] = {origin[0], origin[1], origin[2]}, travelled = 0;
+    for (int tries = 0; tries < 3; ++tries) {
+        Entity e;
+        if (!raycast_once(from, dir, max_distance - travelled, hit, &e)) return 0;
+        if (!g_ignore2.valid() || e != g_ignore2) {
+            hit->distance += travelled;
+            return 1;
+        }
+        // through the second ignored entity: on from 5 cm past it
+        const float step = hit->distance + 0.05f;
+        travelled += step;
+        for (int i = 0; i < 3; ++i) from[i] += dir[i] * step;
+        if (travelled >= max_distance) return 0;
+    }
+    return 0;
+}
+
+int raycast_once(const float origin[3], const float dir[3], float max_distance, fpv_raycast_hit *hit, Entity *hit_entity) {
     float to[3];
     for (int i = 0; i < 3; ++i) to[i] = origin[i] + dir[i] * max_distance;
     int test = SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(shv::vec(origin), shv::vec(to), kTypes,
@@ -63,6 +86,7 @@ int raycast(void *, const float origin[3], const float dir[3], float max_distanc
     float distance = (end.x - origin[0]) * dir[0] + (end.y - origin[1]) * dir[1] + (end.z - origin[2]) * dir[2];
     if (distance < 0 || distance > max_distance) return 0;
 
+    *hit_entity = entity;
     // Static map hits come back with a handle too, but of type 0.
     int type = entity.valid() ? (int)ENTITY::GET_ENTITY_TYPE(entity) : 0;
     uint32_t object_id = type > 0 ? uint32_t(type) << 28 | number_of(entity) : 0;

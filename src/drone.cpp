@@ -74,6 +74,9 @@ LensState g_lens;
 // The visible quad: a game vehicle or object that follows libfpv's pose. No
 // collision, so the world probes never hit it.
 Entity g_prop;
+// A race's own drone the mod flies (take_over), or none. Never deleted: it is
+// the race's, and goes back to it when the flight ends.
+Entity g_borrowed;
 float g_prop_yaw[4] = {0, 0, 0, 1};  // model-to-drone yaw correction (ViceCityFPV.ini)
 
 // The drone prop, at real scale: the game cannot scale an entity, so the
@@ -305,7 +308,10 @@ void update_prop(const fpv_frame &frame, bool fpv_view, float dt) {
     float reach = 0;
     for (const fpv_motor_state &m : frame.motors) reach += std::hypot(m.position[0], m.position[1]) / 4;
     const int size = reach >= kFiveInchMotorRadius ? Five : Small;
-    if (size != g_size) {
+    if (g_borrowed.valid()) {
+        g_prop = g_borrowed;  // the race's drone is the model
+        g_size = size;
+    } else if (size != g_size) {
         delete_prop();
         spawn_prop(frame.position, SizeClass(size));
         g_size = size;
@@ -442,6 +448,8 @@ shv::Vec3 ped_position() { return ENTITY::GET_ENTITY_COORDS(g_ped, true); }
 
 // While flying the player stands still and unhurt; the game's input is held
 // back every frame in tick() (Vice City has no SET_PLAYER_CONTROL).
+bool g_borrowed_session = false;  // this flight is a takeover: the player sits in the race drone
+
 void hold_player(bool hold) {
     ENTITY::FREEZE_ENTITY_POSITION(g_ped, hold);
     ENTITY::SET_ENTITY_INVINCIBLE(g_ped, hold);
@@ -474,14 +482,24 @@ void start() {
     shv::Vec3 p = ped_position();
     float heading = ENTITY::GET_ENTITY_HEADING(g_ped);  // radians in Vice City
 
-    // Two metres in front of the player, resting on whatever is there.
-    world::ignore_entity(g_ped);
-    float h = heading;
-    g_spawn_pos[0] = p.x - std::sin(h) * 2.0f;
-    g_spawn_pos[1] = p.y + std::cos(h) * 2.0f;
-    float origin[3] = {g_spawn_pos[0], g_spawn_pos[1], p.z + 1.0f}, down[3] = {0, 0, -1};
-    fpv_raycast_hit hit{};
-    g_spawn_pos[2] = world::raycast(nullptr, origin, down, 5.0f, &hit) ? origin[2] - hit.distance : p.z - 1.0f;
+    if (g_borrowed_session) {
+        // A takeover: the race drone, where and as it sits; probes pass
+        // through it and the player seated in it.
+        const shv::Vec3 d = ENTITY::GET_ENTITY_COORDS(g_borrowed, false);
+        heading = ENTITY::GET_ENTITY_HEADING(g_borrowed);
+        g_spawn_pos[0] = d.x, g_spawn_pos[1] = d.y, g_spawn_pos[2] = d.z;
+        world::ignore_entity(g_borrowed);
+        world::ignore_also(g_ped);
+    } else {
+        // Two metres in front of the player, resting on whatever is there.
+        world::ignore_entity(g_ped);
+        g_spawn_pos[0] = p.x - std::sin(heading) * 2.0f;
+        g_spawn_pos[1] = p.y + std::cos(heading) * 2.0f;
+        float origin[3] = {g_spawn_pos[0], g_spawn_pos[1], p.z + 1.0f}, down[3] = {0, 0, -1};
+        fpv_raycast_hit hit{};
+        g_spawn_pos[2] = world::raycast(nullptr, origin, down, 5.0f, &hit) ? origin[2] - hit.distance : p.z - 1.0f;
+    }
+    const float h = heading;
     g_spawn_rot[0] = 0;
     g_spawn_rot[1] = 0;
     g_spawn_rot[2] = std::sin(h / 2);
@@ -499,6 +517,9 @@ void start() {
         fpvlog::write("fpv_drone_create: %s (%s)", fpv.fpv_result_string(r), fpv.fpv_last_error());
         g_drone = nullptr;
         world::ignore_entity(Entity{});
+        world::ignore_also(Entity{});
+        g_borrowed = Entity{};
+        g_borrowed_session = false;
         return;
     }
     fpv.fpv_world_set_raycast_callback(&world::raycast, nullptr);
@@ -507,7 +528,12 @@ void start() {
     gear::start(g_ped);
     g_was_armed = false;
 
-    hold_player(true);
+    if (g_borrowed_session) {
+        ENTITY::FREEZE_ENTITY_POSITION(g_borrowed, true);  // libfpv moves it now, not the game
+        g_size = -1;
+    } else {
+        hold_player(true);
+    }
     read_bezel_rect();
     g_cam = CAM::CREATE_CAMERA(kDefaultScriptedCamera, false);
     CAM::SET_CAM_ACTIVE(g_cam, true);
@@ -517,12 +543,13 @@ void start() {
     g_view = View::Fpv;
     audio::start();
     radio::start();
-    fpv.fpv_overlay_set_action(kMovePlayerAction, "Move player here (Y)");
+    if (!g_borrowed_session) fpv.fpv_overlay_set_action(kMovePlayerAction, "Move player here (Y)");
 
     fpv_input_status st{};
     st.struct_size = sizeof st;
     fpv.fpv_input_get_status(&st);
-    fpvlog::write("drone launched at %.2f %.2f %.2f heading %.1f, cam %d, input %d '%s'%s", g_spawn_pos[0],
+    fpvlog::write("%s at %.2f %.2f %.2f heading %.1f, cam %d, input %d '%s'%s",
+                  g_borrowed_session ? "race drone taken over" : "drone launched", g_spawn_pos[0],
                   g_spawn_pos[1], g_spawn_pos[2], heading * kRadToDeg, g_cam, int(st.source), st.device_name,
                   st.needs_setup ? " (needs setup)" : "");
 }
@@ -539,12 +566,23 @@ void stop() {
         g_cam = 0;
     }
     STREAMING::CLEAR_FOCUS();
+    if (g_borrowed.valid()) {  // the race's drone goes back to the race, where it is
+        if (ENTITY::DOES_ENTITY_EXIST(g_borrowed)) {
+            ENTITY::FREEZE_ENTITY_POSITION(g_borrowed, false);
+            ENTITY::SET_ENTITY_VISIBLE(g_borrowed, true);
+        }
+        g_prop = Entity{};
+        g_borrowed = Entity{};
+        world::ignore_also(Entity{});
+        fpvlog::write("race drone handed back to the race");
+    }
     delete_prop();
     gear::stop(g_ped);
     race::stop();
     peds::stop();
     publish_osd(nullptr, false);
-    hold_player(false);
+    if (!g_borrowed_session) hold_player(false);
+    g_borrowed_session = false;
     if (g_drone) {
         fpv.fpv_world_set_raycast_callback(nullptr, nullptr);
         world::ignore_entity(Entity{});
@@ -651,6 +689,7 @@ LensState lens_state() {
 
 // The player faces the drone's heading.
 void move_player_here() {
+    if (g_borrowed_session) return;  // the player sits in the race drone
     float pos[3] = {g_frame.position[0], g_frame.position[1], g_frame.position[2]};
     const float *f = g_frame.camera.forward;
     float heading = (f[0] * f[0] + f[1] * f[1] > 1e-6f) ? std::atan2(-f[0], f[1]) : 0;  // radians
@@ -672,6 +711,13 @@ void toggle() {
         stop();
     else
         start();
+}
+
+void take_over(Entity race_drone) {
+    if (g_drone || !race_drone.valid()) return;
+    g_borrowed = race_drone;
+    g_borrowed_session = true;
+    start();
 }
 
 void tick() {
@@ -703,6 +749,12 @@ void tick() {
 
     if (ENTITY::IS_ENTITY_DEAD(g_ped)) {
         fpvlog::write("player died, drone stopped");
+        stop();
+        return;
+    }
+    // The race ended or the player got out: the race's drone goes back.
+    if (g_borrowed_session && (!ENTITY::DOES_ENTITY_EXIST(g_borrowed) || !PED::IS_PED_SITTING_IN_ANY_VEHICLE(g_ped))) {
+        fpvlog::write("race drone: the player is out of it, takeover ends");
         stop();
         return;
     }

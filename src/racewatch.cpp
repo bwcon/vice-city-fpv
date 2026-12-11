@@ -17,6 +17,8 @@ float g_path = 0;  // metres flown while seated
 
 }  // namespace
 
+Entity current() { return g_drone; }
+
 bool tick() {
     const DWORD now = GetTickCount();
     if (now < g_next_check) return g_drone.valid();
@@ -34,7 +36,7 @@ bool tick() {
         g_last = ENTITY::GET_ENTITY_COORDS(v, false);
         fpvlog::write("race drone: the player sits in a dzy200 at %.1f %.1f %.1f (mission entity %d)", g_last.x,
                       g_last.y, g_last.z, (int)ENTITY::IS_ENTITY_A_MISSION_ENTITY(v));
-        showNotification("Vice City FPV: race drone found. Flying it with your radio is not built yet.");
+        showNotification("Vice City FPV: race drone found. F3 flies it with your radio.");
     } else if (!in_drone && g_drone.valid()) {
         fpvlog::write("race drone: the player left it after %.0f s, %.0f m flown", (now - g_entered) / 1000.0f, g_path);
         g_drone = Entity{};

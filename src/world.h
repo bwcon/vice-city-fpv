@@ -19,6 +19,9 @@ Entity entity_of(uint32_t object_id);
 // Makes probes pass through this entity (the frozen player). A none entity
 // clears it.
 void ignore_entity(Entity e);
+// A second entity probes pass through (the player seated in a race drone the
+// mod flies): a hit on it is cast again from just past it. None clears it.
+void ignore_also(Entity e);
 
 // fpv_raycast_fn. Script fiber only (it is called inside fpv_drone_tick).
 int raycast(void *user, const float origin[3], const float dir[3], float max_distance, fpv_raycast_hit *hit);
