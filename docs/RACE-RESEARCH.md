@@ -94,3 +94,23 @@ Tests, one at a time, with the game saved first:
 4. **Cockpit gauges:** sit in a plane's cockpit in first person and run
    `trace count 10` while the gauges move. The natives found there tell
    whether the gauges are live data the mod can feed.
+
+## Recording how people react
+
+The pedestrian features copy the game's own reactions where they can. Each
+experiment below shows a reaction the game already has, and the trace shows
+which natives it uses. Run `trace count 10` in the ViceHook console, do the
+action within the 10 seconds, and send `mods\ViceTrace.log`. Note in a line
+what you did and what the people did.
+
+1. **Walking into a group:** walk Jason into a group of people chatting or
+   drinking coffee and stand in the middle of it.
+2. **Bumping someone:** walk into one person, then sprint into one.
+3. **Driving close:** drive slowly towards someone, then honk at them.
+4. **Aiming:** aim a gun at someone without firing.
+5. **Hitting with a car:** tap someone with a car at low speed.
+6. **The race drone near people:** in a race, fly the game's own drone
+   close to someone, to see whether the game makes them react to drones.
+
+Number 1 also tests the pedestrian lookup: the log says which flags find
+people.
