@@ -18,6 +18,7 @@ enum Action {
     RaceUndo,    // remove the last gate
     RaceFinish,  // finish here (a point to point race)
     RaceNext,    // next race / off
+    Headlights,  // off, on, bright, auto
     ActionCount
 };
 

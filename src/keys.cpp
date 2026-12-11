@@ -31,6 +31,7 @@ const Info kActions[ActionCount] = {
     {"RaceUndo", "Race: undo gate", 'U'},
     {"RaceFinish", "Race: finish here", 'E'},
     {"RaceNext", "Race: next / off", 'L'},
+    {"Headlights", "Headlights: off / on / bright / auto", 'H'},
 };
 
 std::atomic<int> g_vk[ActionCount];

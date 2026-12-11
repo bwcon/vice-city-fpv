@@ -301,6 +301,64 @@ void tint_model_lights(const fpv_frame &frame) {
     fpvlog::write("drone lights: %s %d %d %d", rgb >= 0 ? "colour" : "off", rgb >> 16, (rgb >> 8) & 255, rgb & 255);
 }
 
+// Headlights for night flying: off, on, bright, or auto (on from 19:00 to
+// 07:00 by the game's clock). [Drone] Headlights keeps the mode; H cycles it.
+// Two parts: the model's own vehicle lights, if it has any (the race drone is
+// a vehicle), and a real beam the mod draws, since a light needs no model: a
+// probe along the camera's view finds what is ahead, and a light is placed
+// just short of it, plus one near the drone for the close-up.
+enum HeadlightMode { LightsOff, LightsOn, LightsBright, LightsAuto, LightsModes };
+const char *const kHeadlightNames[LightsModes] = {"off", "on", "bright", "auto"};
+int g_headlights = -1;  // read from the ini on first use
+
+int headlight_mode() {
+    if (g_headlights < 0) {
+        g_headlights = GetPrivateProfileIntA("Drone", "Headlights", int(LightsAuto), ini_path().c_str());
+        if (g_headlights < 0 || g_headlights >= LightsModes) g_headlights = LightsAuto;
+    }
+    return g_headlights;
+}
+
+void cycle_headlights() {
+    g_headlights = (headlight_mode() + 1) % LightsModes;
+    char buf[4];
+    std::snprintf(buf, sizeof buf, "%d", g_headlights);
+    WritePrivateProfileStringA("Drone", "Headlights", buf, ini_path().c_str());
+    fpvlog::write("headlights: %s", kHeadlightNames[g_headlights]);
+}
+
+void update_headlights(const fpv_frame &f) {
+    int mode = headlight_mode();
+    if (mode == LightsAuto) {
+        const int h = CLOCK::GET_CLOCK_HOURS();
+        mode = (h >= 19 || h < 7) ? LightsOn : LightsOff;
+    }
+    // the model's own lights: 0 game default, 2 forced on, 1 forced off
+    static int model_state = -1;
+    static Entity lit_model;
+    const int want = mode == LightsOff ? 1 : 2;
+    if (g_prop.valid() && shv::model_is_vehicle(shv::entity_model(g_prop)) &&
+        (want != model_state || lit_model != g_prop)) {
+        VEHICLE::SET_VEHICLE_LIGHTS(g_prop, want);
+        VEHICLE::SET_VEHICLE_FULLBEAM(g_prop, mode == LightsBright);
+        model_state = want, lit_model = g_prop;
+    }
+    if (mode == LightsOff) return;
+    // the beam: warm white, along where the camera looks
+    const bool bright = mode == LightsBright;
+    const float *fw = f.camera.forward;
+    const float reach = bright ? 60.0f : 35.0f;
+    float origin[3] = {f.position[0] + fw[0] * 0.15f, f.position[1] + fw[1] * 0.15f, f.position[2] + fw[2] * 0.15f};
+    fpv_raycast_hit hit{};
+    const float d = world::raycast(nullptr, origin, fw, reach, &hit) ? hit.distance : reach;
+    const float back = std::min(d * 0.15f, 2.0f);  // just short of the surface, so it lights it
+    const float at = std::max(d - back, 0.5f);
+    const float p[3] = {origin[0] + fw[0] * at, origin[1] + fw[1] * at, origin[2] + fw[2] * at};
+    GRAPHICS::DRAW_LIGHT_WITH_RANGE(shv::vec(p), 255, 244, 225, std::max(6.0f, d * 0.6f), bright ? 6.0f : 3.0f);
+    GRAPHICS::DRAW_LIGHT_WITH_RANGE(shv::vec(origin[0] + fw[0] * 2.0f, origin[1] + fw[1] * 2.0f, origin[2] + fw[2] * 2.0f),
+                                    255, 244, 225, 5.0f, bright ? 2.5f : 1.2f);
+}
+
 // Hidden in the FPV view, where the camera sits inside it.
 void update_prop(const fpv_frame &frame, bool fpv_view, float dt) {
     // The quad's size class: its motors' distance from the centre (a preset
@@ -805,6 +863,7 @@ void tick() {
         if (key_pressed(keys::vk(keys::OsdStyle))) fpvapi::toggle_osd_style();
         if (key_pressed(keys::vk(keys::Goggles))) lens::toggle_goggles();
         if (key_pressed(keys::vk(keys::NewProps)) && fpv.fpv_drone_replace_props) fpv.fpv_drone_replace_props(g_drone);
+        if (key_pressed(keys::vk(keys::Headlights))) cycle_headlights();
         if (key_pressed(keys::vk(keys::MovePlayer))) {
             move_player_here();
             return;
@@ -840,6 +899,7 @@ void tick() {
     const bool fpv_view = g_view == View::Fpv;
     apply_camera(fpv_view ? frame.camera : g_view == View::Chase ? frame.chase_camera : frame.los_camera, fpv_view);
     update_prop(frame, fpv_view, dt);
+    update_headlights(frame);  // with or without a model
     gear::tick(g_ped);
     race::tick(frame, !fpv.fpv_overlay_wants_input());
     publish_osd(&frame, fpv_view);
