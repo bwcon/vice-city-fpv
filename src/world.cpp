@@ -1,5 +1,7 @@
 #include "world.h"
 
+#include <algorithm>
+
 #include "log.h"
 #include "shv.h"
 
@@ -38,7 +40,11 @@ bool usable_normal(const shv::Vec3 &n, const float dir[3]) {
 
 }  // namespace
 
-void ignore_entity(Entity e) { g_ignore = e; }
+int g_traced = 0;  // hits logged since the last launch
+void ignore_entity(Entity e) {
+    g_ignore = e;
+    g_traced = 0;  // a launch or takeover: log its first hits again
+}
 
 Entity g_ignore2;
 void ignore_also(Entity e) { g_ignore2 = e; }
@@ -52,7 +58,9 @@ int raycast_once(const float origin[3], const float dir[3], float max_distance, 
 
 int raycast(void *, const float origin[3], const float dir[3], float max_distance, fpv_raycast_hit *hit) {
     float from[3] = {origin[0], origin[1], origin[2]}, travelled = 0;
-    for (int tries = 0; tries < 3; ++tries) {
+    // a ray from inside the second entity (the player seated in the race
+    // drone) can hit it again and again: 8 tries, at least 25 cm on each
+    for (int tries = 0; tries < 8; ++tries) {
         Entity e;
         if (!raycast_once(from, dir, max_distance - travelled, hit, &e)) return 0;
         if (!g_ignore2.valid() || e != g_ignore2) {
@@ -60,7 +68,7 @@ int raycast(void *, const float origin[3], const float dir[3], float max_distanc
             return 1;
         }
         // through the second ignored entity: on from 5 cm past it
-        const float step = hit->distance + 0.05f;
+        const float step = std::max(hit->distance + 0.05f, 0.25f);
         travelled += step;
         for (int i = 0; i < 3; ++i) from[i] += dir[i] * step;
         if (travelled >= max_distance) return 0;
@@ -92,9 +100,8 @@ int raycast_once(const float origin[3], const float dir[3], float max_distance, 
     uint32_t object_id = type > 0 ? uint32_t(type) << 28 | number_of(entity) : 0;
 
     static uint32_t last_id = ~0u;
-    static int traced = 0;
-    if (traced < 10 || (object_id != last_id && traced < 60)) {
-        ++traced;
+    if (g_traced < 10 || (object_id != last_id && g_traced < 60)) {
+        ++g_traced;
         last_id = object_id;
         fpvlog::write("world: hit d %.2f kind %d n %.2f %.2f %.2f", distance, type, n.x, n.y, n.z);
     }

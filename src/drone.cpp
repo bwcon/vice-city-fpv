@@ -296,7 +296,13 @@ void tint_model_lights(const fpv_frame &frame) {
             if (!buf[0]) WritePrivateProfileStringA("Drone", "LightIntensity", "8", ini_path().c_str());
             return buf[0] ? float(std::atof(buf)) : 8.0f;
         }();
-        GRAPHICS::_SET_LIGHTS_INTENSITY_FOR_ENTITY(g_prop, intensity);
+        // once per model: set again (a respawn's repair turns the LEDs off
+        // and on) the race drone's lights looked brighter each time
+        static Entity bright;
+        if (bright != g_prop) {
+            GRAPHICS::_SET_LIGHTS_INTENSITY_FOR_ENTITY(g_prop, intensity);
+            bright = g_prop;
+        }
     }
     fpvlog::write("drone lights: %s %d %d %d", rgb >= 0 ? "colour" : "off", rgb >> 16, (rgb >> 8) & 255, rgb & 255);
 }
@@ -354,7 +360,18 @@ void update_headlights(const fpv_frame &f) {
     const float back = std::min(d * 0.15f, 2.0f);  // just short of the surface, so it lights it
     const float at = std::max(d - back, 0.5f);
     const float p[3] = {origin[0] + fw[0] * at, origin[1] + fw[1] * at, origin[2] + fw[2] * at};
-    GRAPHICS::DRAW_LIGHT_WITH_RANGE(shv::vec(p), 255, 244, 225, std::max(6.0f, d * 0.6f), bright ? 6.0f : 3.0f);
+    GRAPHICS::DRAW_LIGHT_WITH_RANGE(shv::vec(p), 255, 244, 225, std::max(8.0f, d * 0.9f), bright ? 6.0f : 3.0f);
+    // a wide beam: two more lights out to the sides of the aim point, so the
+    // area in front is lit and not only a spot (Ben, 2026-12-11)
+    float right[3] = {fw[1], -fw[0], 0};
+    const float rl = std::hypot(right[0], right[1]);
+    if (rl > 0.1f) {
+        const float side = std::max(2.0f, at * 0.4f) / rl;
+        for (float sgn : {-1.0f, 1.0f})
+            GRAPHICS::DRAW_LIGHT_WITH_RANGE(
+                shv::vec(p[0] + right[0] * side * sgn, p[1] + right[1] * side * sgn, p[2]), 255, 244, 225,
+                std::max(6.0f, d * 0.6f), bright ? 4.0f : 2.0f);
+    }
     GRAPHICS::DRAW_LIGHT_WITH_RANGE(shv::vec(origin[0] + fw[0] * 2.0f, origin[1] + fw[1] * 2.0f, origin[2] + fw[2] * 2.0f),
                                     255, 244, 225, 5.0f, bright ? 2.5f : 1.2f);
 }
@@ -556,6 +573,8 @@ void publish_status(bool flying) {
     std::snprintf(g_status.arming, sizeof g_status.arming, "%s", g_frame.arming_disable_text);
 }
 
+void race_link(bool racing);  // below, with respawn
+
 void start() {
     if (!fpvapi::load()) {
         fpvlog::write("libfpv failed to load, no flight");
@@ -574,6 +593,7 @@ void start() {
         g_spawn_pos[0] = d.x, g_spawn_pos[1] = d.y, g_spawn_pos[2] = d.z;
         world::ignore_entity(g_borrowed);
         world::ignore_also(g_ped);
+        race_link(true);
     } else {
         // Two metres in front of the player, resting on whatever is there.
         world::ignore_entity(g_ped);
@@ -604,6 +624,7 @@ void start() {
         world::ignore_also(Entity{});
         g_borrowed = Entity{};
         g_borrowed_session = false;
+        race_link(false);
         return;
     }
     fpv.fpv_world_set_raycast_callback(&world::raycast, nullptr);
@@ -658,6 +679,7 @@ void stop() {
         g_prop = Entity{};
         g_borrowed = Entity{};
         world::ignore_also(Entity{});
+        race_link(false);
         fpvlog::write("race drone handed back to the race");
     }
     delete_prop();
@@ -710,6 +732,28 @@ void note_waypoint(const fpv_frame &f, float dt) {
     if (g_waypoint_count < kWaypoints) ++g_waypoint_count;
 }
 
+// [Race] PerfectLink (default on): in a race the radio link never drops, so
+// trees between the pilot and a far gate do not cause RXLOSS. The player's
+// own link setting comes back at the hand-back.
+void race_link(bool racing) {
+    static fpv_rc_link_config saved{};
+    static bool held = false;
+    if (racing && !held) {
+        const int on = GetPrivateProfileIntA("Race", "PerfectLink", -1, ini_path().c_str());
+        if (on < 0) WritePrivateProfileStringA("Race", "PerfectLink", "1", ini_path().c_str());
+        if (on == 0) return;
+        saved.struct_size = sizeof saved;
+        if (fpv.fpv_rc_link_get_config(&saved) != FPV_OK || !saved.enabled) return;
+        fpv_rc_link_config perfect = saved;
+        perfect.enabled = 0;
+        held = fpv.fpv_rc_link_set_config(&perfect) == FPV_OK;
+        if (held) fpvlog::write("race: perfect radio link ([Race] PerfectLink)");
+    } else if (!racing && held) {
+        fpv.fpv_rc_link_set_config(&saved);
+        held = false;
+    }
+}
+
 void respawn() {
     if (g_respawn_wait == 0) fpvlog::write("respawn requested");
     g_respawn_wait = 120;
@@ -740,7 +784,7 @@ void respawn_when_loaded() {
     fpv_result r = fpv.fpv_drone_reset(g_drone, g_reset_pos, g_reset_rot);
     fpvlog::write("respawn: %s", r == FPV_OK ? "done" : fpv.fpv_last_error());
     g_first_sim_time = -1;
-    race::restart();
+    if (!g_borrowed_session) race::restart();  // the game runs its own race
 }
 
 }  // namespace
