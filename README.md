@@ -26,7 +26,8 @@ pilot's goggles and radio, and the race gates are not in Vice City yet.
 - Three cameras: FPV (the goggles view), chase, and line of sight from where
   you launched.
 - Betaflight OSD in two styles: the analog 30x16 canvas or the HD 53x20
-  canvas, in the mod's own neon font (VICE_CITY_NEON) or any Betaflight font.
+  canvas, in the mod's own fonts (VICE_CITY_NEON, or VICE_CITY_DECO in an Art
+  Deco style) or any Betaflight font.
 - Goggles view: a fisheye lens, a Vice City goggles bezel around the picture,
   and a video look for each style (analog noise and breakup, digital blocks
   and freezes).
@@ -159,8 +160,8 @@ runs the pedestrian hit maths check.
 - [Betaflight](https://github.com/betaflight/betaflight) and
   [SimITL](https://github.com/AJ92/SimITL) by AJ92, through libfpv.
 - Fonts: Tilt Neon by Andy Clymer (SIL OFL 1.1) in the VICE_CITY_NEON OSD
-  font, Yellowtail by Astigmatic (Apache 2.0), and Federo by Cyreal
-  (SIL OFL 1.1) for titles.
+  font, Oswald (SIL OFL 1.1) in VICE_CITY_DECO, Yellowtail by Astigmatic
+  (Apache 2.0) and Federo by Cyreal (SIL OFL 1.1) for titles.
 
 ## License
 
