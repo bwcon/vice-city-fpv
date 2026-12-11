@@ -2,8 +2,8 @@
 
 Goal: put a headset on the player while the drone flies, through the game's
 own outfit functions, which ViceHook can call by id. LarpFPV puts on the
-`gogglestech` catalogue preset (0xBEA2CBB6), a black VR-style headset, but
-it reaches the outfit system through its own runtime, not through game
+`gogglestech` catalogue preset (0xBEA2CBB6), a black VR-style headset. It
+reaches the outfit system through its own runtime, not through game
 functions.
 
 ## What we know
@@ -17,7 +17,7 @@ functions.
     `MISC::_INSERT_OUTFIT_COLLECTION_ITEM` (0x702229C7017811F7) and
     `MISC::_FORCE_APPLY_OUTFIT_FROM_COLLECTION_TO_PED` (0x445E49C55E96BD9E)
   - `INVENTORY::_APPLY_INVENTORY_ITEM_TO_PED` (0x33E80177B03DA5B6)
-- No one has published their arguments. The trace below shows how the
+- No public source gives their arguments. The trace below shows how the
   game's own scripts call them.
 
 ## Trace a clothing change (about 5 minutes)
