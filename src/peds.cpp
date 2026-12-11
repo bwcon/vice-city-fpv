@@ -98,9 +98,21 @@ void tick(const float pos[3], const float vel[3], float mass_kg) {
     (void)mass_kg;
 
     // The nearest person; out: the ped handle (16 bytes in Vice City).
+    // GET_CLOSEST_PED's flags are not known for this game: the first test
+    // found people only now and then. Try each combination of the first two
+    // until one finds someone, then keep it (logged).
+    static int combo = -1;  // the combination that found someone, -1: still trying all
     Entity e;
-    const bool found = PED::GET_CLOSEST_PED(shv::vec(pos), g_t.look_range, true, true, reinterpret_cast<Any>(&e),
-                                            false, false, false, false) != 0;
+    bool found = false;
+    for (int c = combo < 0 ? 0 : combo; c < (combo < 0 ? 4 : combo + 1) && !found; ++c) {
+        e = Entity{};
+        found = PED::GET_CLOSEST_PED(shv::vec(pos), g_t.look_range, (c & 1) != 0, (c & 2) != 0,
+                                     reinterpret_cast<Any>(&e), false, false, false, false) != 0;
+        if (found && combo < 0) {
+            combo = c;
+            fpvlog::write("peds: GET_CLOSEST_PED finds people with flags %d %d", c & 1, (c >> 1) & 1);
+        }
+    }
     static DWORD next_note = 0;
     if (!found || !may_react(e)) {
         if (now >= next_note) {  // why nobody looks: for tuning GET_CLOSEST_PED

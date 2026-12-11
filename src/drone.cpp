@@ -286,7 +286,14 @@ void tint_model_lights(const fpv_frame &frame) {
     ENTITY::_SET_ENTITY_LIGHTS_ENABLED(g_prop, rgb >= 0);
     if (rgb >= 0) {
         GRAPHICS::_SET_LIGHTS_COLOR_FOR_ENTITY(g_prop, rgb >> 16, (rgb >> 8) & 255, rgb & 255);
-        GRAPHICS::_SET_LIGHTS_INTENSITY_FOR_ENTITY(g_prop, 2.0f);
+        // [Drone] LightIntensity: 2 looked dim on the race drone (2026-12-10)
+        static const float intensity = [] {
+            char buf[32];
+            GetPrivateProfileStringA("Drone", "LightIntensity", "", buf, sizeof buf, ini_path().c_str());
+            if (!buf[0]) WritePrivateProfileStringA("Drone", "LightIntensity", "8", ini_path().c_str());
+            return buf[0] ? float(std::atof(buf)) : 8.0f;
+        }();
+        GRAPHICS::_SET_LIGHTS_INTENSITY_FOR_ENTITY(g_prop, intensity);
     }
     fpvlog::write("drone lights: %s %d %d %d", rgb >= 0 ? "colour" : "off", rgb >> 16, (rgb >> 8) & 255, rgb & 255);
 }
