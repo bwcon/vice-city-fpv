@@ -486,7 +486,33 @@ float lens_fov(const fpv_camera &c) {
     return 2 * std::atan(chosen / lens_edge(c, render::picture_aspect(hd))) * kRadToDeg;
 }
 
-void apply_camera(const fpv_camera &c, bool fpv_view) {
+// The FPV camera kept 7 cm clear of any surface: the game's collision mesh
+// sits a little inside what it draws, so a drone resting against a wall
+// showed the inside of it. Only the view moves, a few centimetres; the
+// drone's collision does not (after LarpFPV's camera clearance).
+constexpr float kCameraClearance = 0.07f;
+void clear_camera(const float drone[3], float cam[3], const float forward[3]) {
+    // from the drone's centre to the camera: a wall in between pulls it back
+    float d[3] = {cam[0] - drone[0], cam[1] - drone[1], cam[2] - drone[2]};
+    const float len = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    fpv_raycast_hit hit{};
+    if (len > 1e-3f) {
+        for (float &v : d) v /= len;
+        if (world::raycast(nullptr, drone, d, len + kCameraClearance, &hit)) {
+            const float keep = std::max(0.0f, hit.distance - kCameraClearance);
+            for (int i = 0; i < 3; ++i) cam[i] = drone[i] + d[i] * keep;
+        }
+    }
+    // straight ahead: a surface closer than the clearance pushes it back
+    if (world::raycast(nullptr, cam, forward, kCameraClearance, &hit)) {
+        const float push = kCameraClearance - hit.distance;
+        for (int i = 0; i < 3; ++i) cam[i] -= forward[i] * push;
+    }
+}
+
+void apply_camera(const fpv_camera &cam_in, bool fpv_view) {
+    fpv_camera c = cam_in;
+    if (fpv_view) clear_camera(g_frame.position, c.position, c.forward);
     float pitch, roll, heading;
     shv::basis_to_euler(c.forward, c.up, c.right, &pitch, &roll, &heading);
     CAM::SET_CAM_COORD(g_cam, shv::vec(c.position), false);
@@ -583,7 +609,7 @@ void start() {
     fpv.fpv_world_set_raycast_callback(&world::raycast, nullptr);
     fpv.fpv_gps_set_home(nullptr);  // home is where the drone arms, as on a real quad
     g_size = -1;  // the first frame spawns the model for the quad's size
-    gear::start(g_ped);
+    if (!g_borrowed_session) gear::start(g_ped);  // in a race the player sits in the drone
     g_was_armed = false;
 
     if (g_borrowed_session) {

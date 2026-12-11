@@ -189,11 +189,58 @@ void set_placement(Item item, const Placement &p, bool save) {
     if (save) write(item);
 }
 
-// ponytail: the gear needs the mod's own goggles and radio models, ped props
-// and a two-handed animation, none of which Vice City offers through ViceHook
-// yet: the settings stay, the player flies without gear.
-void start(Entity) { fpvlog::write("gear: not in Vice City yet (no gear models, props or animation)"); }
+namespace {
+
+// The stand-in radio: the game's own controller prop (prop_am_game_controller_01a),
+// in the right hand's prop bone (PH_R_Hand) while the drone flies, as LarpFPV
+// does. The [Radio] placement nudges it. ponytail: no goggles yet: LarpFPV puts
+// them on through the outfit system, which ViceHook cannot reach.
+constexpr uint64_t kController = 0xE563C2F99C47E125ull;
+constexpr int kRightHandProp = int(0x81D2D8BEu);  // joaat("PH_R_Hand")
+Entity g_controller;
+bool g_failed = false;
+
+void attach_controller(Entity ped) {
+    const int bone = ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME(ped, kRightHandProp);
+    if (bone < 0) {
+        fpvlog::write("gear: no PH_R_Hand bone on the player; the controller stays loose");
+        return;
+    }
+    const Placement pl = placement(Radio);
+    const float k = 3.14159265f / 180.0f;  // the game takes radians
+    ENTITY::ATTACH_ENTITY_TO_ENTITY(g_controller, ped, bone, shv::vec(pl.offset[0], pl.offset[1], pl.offset[2]),
+                                    shv::vec(pl.rotation[0] * k, pl.rotation[1] * k, pl.rotation[2] * k), false, false,
+                                    false, false, 2);
+    fpvlog::write("gear: controller in the right hand (bone %d)", bone);
+}
+
+}  // namespace
+
+void start(Entity ped) {
+    if (g_controller.valid() || g_failed || !placement(Radio).show) return;
+    if (!shv::model_valid(kController) || !shv::load_model(kController)) {
+        g_failed = true;
+        fpvlog::write("gear: the controller prop is not in the game; no gear");
+        return;
+    }
+    shv::Vec3 at = ENTITY::GET_ENTITY_COORDS(ped, false);
+    g_controller = shv::spawn_object(kController, shv::vec(at.x, at.y, at.z + 2.0f));
+    shv::release_model(kController);
+    if (!g_controller.valid()) {
+        g_failed = true;
+        fpvlog::write("gear: the controller prop could not be created");
+        return;
+    }
+    ENTITY::SET_ENTITY_COLLISION(g_controller, false, false, false);
+    attach_controller(ped);
+}
+
 void tick(Entity) {}
-void stop(Entity) {}
+
+void stop(Entity) {
+    if (!g_controller.valid()) return;
+    if (ENTITY::DOES_ENTITY_EXIST(g_controller)) ENTITY::DETACH_ENTITY(g_controller, false, false);
+    shv::delete_entity(g_controller);
+}
 
 }  // namespace gear
