@@ -598,22 +598,62 @@ void stop() {
 // drone reset onto missing ground falls through it: stream the spot back in
 // first, then reset (respawn_when_loaded, every tick).
 int g_respawn_wait = 0;  // ticks left to wait for the launch spot's ground
+// In a race (a takeover), R goes back along the line flown, not to the
+// start: the drone's position every half second while it flew armed and
+// clear of the ground, kept for 10 s. R takes the one from about 3 s before,
+// level, facing the way it flew then.
+// ponytail: a rewind, not the race's own checkpoints; use those once the
+// race trace shows where the game keeps them.
+struct Waypoint { float pos[3]; float heading; };
+constexpr int kWaypoints = 20;
+Waypoint g_waypoints[kWaypoints];
+int g_waypoint_count = 0, g_waypoint_next = 0;
+float g_waypoint_timer = 0;
+float g_reset_pos[3], g_reset_rot[4];  // where the pending respawn goes
+bool g_reset_midair = false;           // a rewind point: no ground to wait for
+
+void note_waypoint(const fpv_frame &f, float dt) {
+    g_waypoint_timer += dt;
+    if (g_waypoint_timer < 0.5f) return;
+    g_waypoint_timer = 0;
+    const float speed = std::sqrt(f.velocity[0] * f.velocity[0] + f.velocity[1] * f.velocity[1] + f.velocity[2] * f.velocity[2]);
+    const bool flying = (f.flags & FPV_DRONE_ARMED) && !(f.flags & (FPV_DRONE_CRASHED | FPV_DRONE_ON_GROUND)) && speed > 2.0f;
+    if (!flying) return;
+    Waypoint &w = g_waypoints[g_waypoint_next];
+    for (int i = 0; i < 3; ++i) w.pos[i] = f.position[i];
+    w.heading = std::atan2(-f.camera.forward[0], f.camera.forward[1]);
+    g_waypoint_next = (g_waypoint_next + 1) % kWaypoints;
+    if (g_waypoint_count < kWaypoints) ++g_waypoint_count;
+}
+
 void respawn() {
     if (g_respawn_wait == 0) fpvlog::write("respawn requested");
     g_respawn_wait = 120;
+    for (int i = 0; i < 3; ++i) g_reset_pos[i] = g_spawn_pos[i];
+    for (int i = 0; i < 4; ++i) g_reset_rot[i] = g_spawn_rot[i];
+    g_reset_midair = false;
+    if (g_borrowed_session && g_waypoint_count > 0) {
+        const int back = std::min(g_waypoint_count, 6);  // about 3 s before now
+        const Waypoint &w = g_waypoints[(g_waypoint_next - back + kWaypoints) % kWaypoints];
+        for (int i = 0; i < 3; ++i) g_reset_pos[i] = w.pos[i];
+        g_reset_rot[0] = 0, g_reset_rot[1] = 0, g_reset_rot[2] = std::sin(w.heading / 2), g_reset_rot[3] = std::cos(w.heading / 2);
+        g_reset_midair = true;
+        g_waypoint_count = 0;  // not back into the same crash
+        fpvlog::write("respawn: back along the line to %.1f %.1f %.1f", w.pos[0], w.pos[1], w.pos[2]);
+    }
 }
 
 void respawn_when_loaded() {
-    STREAMING::SET_FOCUS_POS_AND_VEL(shv::vec(g_spawn_pos), shv::vec(0, 0, 0));
-    STREAMING::REQUEST_COLLISION_AT_COORD(shv::vec(g_spawn_pos));
-    float origin[3] = {g_spawn_pos[0], g_spawn_pos[1], g_spawn_pos[2] + 1.0f}, down[3] = {0, 0, -1};
+    STREAMING::SET_FOCUS_POS_AND_VEL(shv::vec(g_reset_pos), shv::vec(0, 0, 0));
+    STREAMING::REQUEST_COLLISION_AT_COORD(shv::vec(g_reset_pos));
+    float origin[3] = {g_reset_pos[0], g_reset_pos[1], g_reset_pos[2] + 1.0f}, down[3] = {0, 0, -1};
     fpv_raycast_hit hit{};
-    const bool ground = world::raycast(nullptr, origin, down, 3.0f, &hit) != 0;
+    const bool ground = g_reset_midair || world::raycast(nullptr, origin, down, 3.0f, &hit) != 0;
     if (!ground && --g_respawn_wait > 0) return;
     if (!ground) fpvlog::write("respawn: no ground at the launch spot after 120 ticks, resetting anyway");
     g_respawn_wait = 0;
     fpv.fpv_drone_repair(g_drone);
-    fpv_result r = fpv.fpv_drone_reset(g_drone, g_spawn_pos, g_spawn_rot);
+    fpv_result r = fpv.fpv_drone_reset(g_drone, g_reset_pos, g_reset_rot);
     fpvlog::write("respawn: %s", r == FPV_OK ? "done" : fpv.fpv_last_error());
     g_first_sim_time = -1;
     race::restart();
@@ -782,9 +822,13 @@ void tick() {
     // Until libfpv's sim thread has stepped the new drone, the frame shows a
     // stale snapshot and interpolates from it: the camera would jump there.
     // libfpv's clock is not reset per drone, so wait 50 ms past its first reading.
-    if (g_first_sim_time < 0) g_first_sim_time = frame.sim_time;
+    if (g_first_sim_time < 0) {
+        g_first_sim_time = frame.sim_time;
+        g_waypoint_count = 0;  // a new flight or reset: no line flown yet
+    }
     if (frame.sim_time < g_first_sim_time + 0.05) return;
     g_frame = frame;
+    if (g_borrowed_session) note_waypoint(frame, dt);
 
     // Stream map detail, collision and traffic around the drone, not the
     // player standing at the launch spot (around the launch spot while R waits).
