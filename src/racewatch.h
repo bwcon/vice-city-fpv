@@ -14,4 +14,7 @@ bool tick();
 // The race drone the player sits in, or none.
 Entity current();
 
+// True once, on the check after the player sat down in a race drone.
+bool just_entered();
+
 }  // namespace racewatch

@@ -2,6 +2,8 @@
 // the ViceCityFPV.asi loader calls it every script tick and every ReShade frame,
 // and hot-reloads it when a new build is deployed.
 #include "drone.h"
+
+#include <string>
 #include "fpvapi.h"
 #include "keys.h"
 #include "lens.h"
@@ -38,6 +40,21 @@ void tick() {
     // In a drone race the player already flies the game's drone: the mod's own
     // drone stays in until libfpv can take that one over.
     const bool racing = !drone::active() && racewatch::tick();
+    // [Race] AutoTakeover (default on): libfpv takes the race drone as soon as
+    // the player sits in it, so it is ready, and armed by the pilot's switch,
+    // before the countdown ends.
+    if (racing && racewatch::just_entered()) {
+        static const bool autotake = [] {
+            const std::string ini = fpvlog::mod_dir() + "\\ViceCityFPV.ini";
+            int v = GetPrivateProfileIntA("Race", "AutoTakeover", -1, ini.c_str());
+            if (v < 0) WritePrivateProfileStringA("Race", "AutoTakeover", "1", ini.c_str());
+            return v != 0;
+        }();
+        if (autotake) {
+            fpvlog::write("race drone: taking it over by itself ([Race] AutoTakeover)");
+            drone::take_over(racewatch::current());
+        }
+    }
     if (key_pressed(keys::vk(keys::Launch)) && !alt) {
         if (racing) {
             fpvlog::write("%s pressed in a race drone: taking it over", keys::name(keys::vk(keys::Launch)));
