@@ -132,3 +132,7 @@ endif()
 enable_testing()
 add_executable(peds_check tests/peds_check.cpp)
 add_test(NAME peds_check COMMAND peds_check)
+
+# The race gate tracker (add a races.txt to fly the real courses).
+add_executable(gates_check tests/gates_check.cpp)
+add_test(NAME gates_check COMMAND gates_check)

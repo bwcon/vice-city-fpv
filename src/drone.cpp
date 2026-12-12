@@ -15,6 +15,7 @@
 #include "audio.h"
 #include "dvr.h"
 #include "fpvapi.h"
+#include "gates.h"
 #include "gear.h"
 #include "lens.h"
 #include "peds.h"
@@ -617,8 +618,8 @@ void race_link(bool racing);  // below, with respawn
 // loop course every pass through it is a lap. On a point-to-point course
 // (the race ends far from the start) the gate moves to the finish once the
 // drone is away from gate 0, so the "lap" is the start-to-finish time. The
-// finish is learned: where the drone was when the race ended, kept per
-// start in [RaceFinish].
+// finish comes from races.txt, or else is learned: where the drone was when
+// the race ended, kept per start in [RaceFinish].
 float g_gate0[3];
 bool g_gate_moved = false;
 float g_finish[3];
@@ -630,23 +631,31 @@ std::string start_key() {
     return k;
 }
 
-// races.txt in the mod folder: one course per line, "start x y z finish x y z".
-// tools/race_finishes.py writes it from the player's own game files; the mod
-// ships no course data. A course whose start is within 10 m of gate 0 gives
-// the exact finish.
-bool course_finish(float out[3]) {
-    FILE *f = std::fopen((fpvlog::mod_dir() + "\\races.txt").c_str(), "r");
-    if (!f) return false;
-    char line[160];
-    float s[3], e[3], best = 10.0f;
-    bool found = false;
-    while (std::fgets(line, sizeof line, f))
-        if (std::sscanf(line, "%f %f %f %f %f %f", &s[0], &s[1], &s[2], &e[0], &e[1], &e[2]) == 6) {
-            const float d = std::hypot(s[0] - g_gate0[0], s[1] - g_gate0[1]);
-            if (d < best) best = d, found = true, out[0] = e[0], out[1] = e[1], out[2] = e[2];
-        }
-    std::fclose(f);
-    return found;
+// The course's gates, from races.txt in the mod folder. tools/race_gates.py
+// writes it from the player's own game files; the mod ships no course data.
+gates::Tracker g_gates;
+
+// [Race] GateRadius: how near a gate's centre counts as passed, in metres
+// for each 1.0 of ring size. The game's finish zones are 6 m at size 1.5.
+float gate_radius() {
+    char buf[16];
+    GetPrivateProfileStringA("Race", "GateRadius", "", buf, sizeof buf, ini_path().c_str());
+    if (!buf[0]) WritePrivateProfileStringA("Race", "GateRadius", "4", ini_path().c_str());
+    const float r = buf[0] ? float(std::atof(buf)) : 4.0f;
+    return r > 0 ? r : 4.0f;
+}
+
+// Home follows the race: the last gate passed, so after a crash the arrow
+// points at where to rejoin, and the start line again after the finish.
+void gate_tick(const fpv_frame &f) {
+    if (!g_gates.update(f.position)) return;
+    const int n = int(g_gates.passed()), all = int(g_gates.count());
+    if (g_gates.missed() >= 0)
+        fpvlog::write("race: gate %d not seen, %.1f m from its centre at best (raise [Race] GateRadius if the game counted it)",
+                      g_gates.missed() + 1, g_gates.missed_by());
+    fpvlog::write("race: gate %d of %d passed, %.1f m from its centre (size %.2f), home moved %s", n, all,
+                  g_gates.closest(), g_gates.gate(n - 1).scale, n == all ? "to the start line" : "there");
+    fpv.fpv_gps_set_home(n == all ? g_gate0 : g_gates.gate(n - 1).pos);
 }
 
 void lap_gate_start() {
@@ -654,7 +663,12 @@ void lap_gate_start() {
     g_gate_moved = false;
     char buf[64];
     GetPrivateProfileStringA("RaceFinish", start_key().c_str(), "", buf, sizeof buf, ini_path().c_str());
-    g_have_finish = course_finish(g_finish) ||
+    gates::Course course;
+    const bool known = gates::load(fpvlog::mod_dir() + "\\races.txt", g_gate0, course);
+    if (known) std::copy(course.finish, course.finish + 3, g_finish);
+    g_gates.start(course.gates, gate_radius());
+    fpvlog::write("race: %d gates known on this course", int(g_gates.count()));
+    g_have_finish = known ||
                     (std::sscanf(buf, "%f,%f,%f", &g_finish[0], &g_finish[1], &g_finish[2]) == 3 &&
                      std::hypot(g_finish[0] - g_gate0[0], g_finish[1] - g_gate0[1]) > 50.0f);
     // home is the start line: the home arrow and distance point back to it
@@ -1097,6 +1111,7 @@ void tick() {
         note_waypoint(frame, dt);
         race_start_hint(frame);
         lap_gate_tick(frame);
+        gate_tick(frame);
     }
 
     // Stream map detail, collision and traffic around the drone, not the
