@@ -361,21 +361,31 @@ void update_headlights(const fpv_frame &f) {
     const float d = world::raycast(nullptr, origin, fw, reach, &hit) ? hit.distance : reach;
     const float back = std::min(d * 0.15f, 2.0f);  // just short of the surface, so it lights it
     const float at = std::max(d - back, 0.5f);
-    const float p[3] = {origin[0] + fw[0] * at, origin[1] + fw[1] * at, origin[2] + fw[2] * at};
-    GRAPHICS::DRAW_LIGHT_WITH_RANGE(shv::vec(p), 255, 244, 225, std::max(8.0f, d * 0.9f), bright ? 6.0f : 3.0f);
-    // a wide beam: two more lights out to the sides of the aim point, so the
-    // area in front is lit and not only a spot (Ben, 2026-12-11)
-    float right[3] = {fw[1], -fw[0], 0};
-    const float rl = std::hypot(right[0], right[1]);
-    if (rl > 0.1f) {
-        const float side = std::max(2.0f, at * 0.4f) / rl;
-        for (float sgn : {-1.0f, 1.0f})
-            GRAPHICS::DRAW_LIGHT_WITH_RANGE(
-                shv::vec(p[0] + right[0] * side * sgn, p[1] + right[1] * side * sgn, p[2]), 255, 244, 225,
-                std::max(6.0f, d * 0.6f), bright ? 4.0f : 2.0f);
+    // One long pool like a car's beam, not separate dots (three round lights
+    // showed as three spots, Ben 2026-12-11): a row of overlapping lights
+    // along the view, each wider with distance as a cone widens, the far end
+    // strongest. Vice City has only round point lights (no spot light native).
+    // [Drone] HeadlightSpread: the cone's widening, range per metre out;
+    // HeadlightLights: how many lights make the row (more: smoother, dearer).
+    static const float spread = [] {
+        char buf[16];
+        GetPrivateProfileStringA("Drone", "HeadlightSpread", "", buf, sizeof buf, ini_path().c_str());
+        if (!buf[0]) WritePrivateProfileStringA("Drone", "HeadlightSpread", "0.5", ini_path().c_str());
+        return buf[0] ? std::clamp(float(std::atof(buf)), 0.1f, 2.0f) : 0.5f;
+    }();
+    static const int count = [] {
+        int n = GetPrivateProfileIntA("Drone", "HeadlightLights", 0, ini_path().c_str());
+        if (n <= 0) WritePrivateProfileStringA("Drone", "HeadlightLights", "6", ini_path().c_str()), n = 6;
+        return std::clamp(n, 2, 12);
+    }();
+    const float peak = bright ? 5.0f : 2.5f;
+    for (int i = 1; i <= count; ++i) {
+        const float t = float(i) / count;  // 0..1 along the beam, 1 at the aim point
+        const float s = at * t;
+        GRAPHICS::DRAW_LIGHT_WITH_RANGE(shv::vec(origin[0] + fw[0] * s, origin[1] + fw[1] * s, origin[2] + fw[2] * s),
+                                        255, 244, 225, std::max(3.0f, s * spread + back + 2.0f),
+                                        peak * (0.35f + 0.65f * t));
     }
-    GRAPHICS::DRAW_LIGHT_WITH_RANGE(shv::vec(origin[0] + fw[0] * 2.0f, origin[1] + fw[1] * 2.0f, origin[2] + fw[2] * 2.0f),
-                                    255, 244, 225, 5.0f, bright ? 2.5f : 1.2f);
 }
 
 // Hidden in the FPV view, where the camera sits inside it.
@@ -596,13 +606,33 @@ std::string start_key() {
     return k;
 }
 
+// races.txt in the mod folder: one course per line, "start x y z finish x y z".
+// tools/race_finishes.py writes it from the player's own game files; the mod
+// ships no course data. A course whose start is within 10 m of gate 0 gives
+// the exact finish.
+bool course_finish(float out[3]) {
+    FILE *f = std::fopen((fpvlog::mod_dir() + "\\races.txt").c_str(), "r");
+    if (!f) return false;
+    char line[160];
+    float s[3], e[3], best = 10.0f;
+    bool found = false;
+    while (std::fgets(line, sizeof line, f))
+        if (std::sscanf(line, "%f %f %f %f %f %f", &s[0], &s[1], &s[2], &e[0], &e[1], &e[2]) == 6) {
+            const float d = std::hypot(s[0] - g_gate0[0], s[1] - g_gate0[1]);
+            if (d < best) best = d, found = true, out[0] = e[0], out[1] = e[1], out[2] = e[2];
+        }
+    std::fclose(f);
+    return found;
+}
+
 void lap_gate_start() {
     for (int i = 0; i < 3; ++i) g_gate0[i] = g_spawn_pos[i];
     g_gate_moved = false;
     char buf[64];
     GetPrivateProfileStringA("RaceFinish", start_key().c_str(), "", buf, sizeof buf, ini_path().c_str());
-    g_have_finish = std::sscanf(buf, "%f,%f,%f", &g_finish[0], &g_finish[1], &g_finish[2]) == 3 &&
-                    std::hypot(g_finish[0] - g_gate0[0], g_finish[1] - g_gate0[1]) > 50.0f;
+    g_have_finish = course_finish(g_finish) ||
+                    (std::sscanf(buf, "%f,%f,%f", &g_finish[0], &g_finish[1], &g_finish[2]) == 3 &&
+                     std::hypot(g_finish[0] - g_gate0[0], g_finish[1] - g_gate0[1]) > 50.0f);
     // home is the start line: the home arrow and distance point back to it
     // (start() set it back to the arming point; the next launch does again)
     fpv.fpv_gps_set_home(g_gate0);
