@@ -243,8 +243,9 @@ void quat_rotate(const float q[4], const float v[3], float out[3]) {
 // the arm, the second underneath.
 void draw_leds(const fpv_frame &frame, float reach, bool fpv_view) {
     constexpr int kMaxLights = 8;
-    // ponytail: fixed until the mod has its own LED light settings
-    const float brightness = 1, glow_reach = 1;
+    // libfpv's LEDs page sliders: Glow brightness and Glow reach
+    float brightness = 1, glow_reach = 1;
+    if (fpv.fpv_led_get_light) fpv.fpv_led_get_light(&brightness, &glow_reach);
     // A corner cell centre lands halfway out along an arm of an X frame.
     const float spread = 0.55f * 0.754f * reach;
     int lights = 0;
@@ -286,8 +287,12 @@ void tint_model_lights(const fpv_frame &frame) {
             break;
         }
     }
-    if (rgb == last) return;
-    last = rgb;
+    // the LEDs page's Glow brightness scales the model's lights
+    float glow = 1;
+    if (fpv.fpv_led_get_light) fpv.fpv_led_get_light(&glow, nullptr);
+    static float last_glow = -1;
+    if (rgb == last && glow == last_glow) return;
+    last = rgb, last_glow = glow;
     ENTITY::_SET_ENTITY_LIGHTS_ENABLED(g_prop, rgb >= 0);
     if (rgb >= 0) {
         GRAPHICS::_SET_LIGHTS_COLOR_FOR_ENTITY(g_prop, rgb >> 16, (rgb >> 8) & 255, rgb & 255);
@@ -298,12 +303,14 @@ void tint_model_lights(const fpv_frame &frame) {
             if (!buf[0]) WritePrivateProfileStringA("Drone", "LightIntensity", "8", ini_path().c_str());
             return buf[0] ? float(std::atof(buf)) : 8.0f;
         }();
-        // once per model: set again (a respawn's repair turns the LEDs off
-        // and on) the race drone's lights looked brighter each time
+        // once per model and slider value: set again (a respawn's repair
+        // turns the LEDs off and on) the race drone's lights looked brighter
+        // each time
         static Entity bright;
-        if (bright != g_prop) {
-            GRAPHICS::_SET_LIGHTS_INTENSITY_FOR_ENTITY(g_prop, intensity);
-            bright = g_prop;
+        static float set_glow = -1;
+        if (bright != g_prop || set_glow != glow) {
+            GRAPHICS::_SET_LIGHTS_INTENSITY_FOR_ENTITY(g_prop, intensity * glow);
+            bright = g_prop, set_glow = glow;
         }
     }
     fpvlog::write("drone lights: %s %d %d %d", rgb >= 0 ? "colour" : "off", rgb >> 16, (rgb >> 8) & 255, rgb & 255);
@@ -311,10 +318,10 @@ void tint_model_lights(const fpv_frame &frame) {
 
 // Headlights for night flying: off, on, bright, or auto (on from 19:00 to
 // 07:00 by the game's clock). [Drone] Headlights keeps the mode; H cycles it.
-// Two parts: the model's own vehicle lights, if it has any (the race drone is
-// a vehicle), and a real beam the mod draws, since a light needs no model: a
-// probe along the camera's view finds what is ahead, and a light is placed
-// just short of it, plus one near the drone for the close-up.
+// The beam is the model's own vehicle headlights when it has them (the race
+// drone is a vehicle); otherwise the mod draws a row of lights along the
+// camera's view, out to what a probe finds ahead.
+bool g_model_beam = false;  // the model's own headlights light the way (update_headlights)
 enum HeadlightMode { LightsOff, LightsOn, LightsBright, LightsAuto, LightsModes };
 const char *const kHeadlightNames[LightsModes] = {"off", "on", "bright", "auto"};
 int g_headlights = -1;  // read from the ini on first use
@@ -345,14 +352,20 @@ void update_headlights(const fpv_frame &f) {
     static int model_state = -1;
     static Entity lit_model;
     const int want = mode == LightsOff ? 1 : 2;
-    if (g_prop.valid() && shv::model_is_vehicle(shv::entity_model(g_prop)) &&
-        (want != model_state || lit_model != g_prop)) {
+    const bool vehicle = g_prop.valid() && shv::model_is_vehicle(shv::entity_model(g_prop));
+    if (vehicle && (want != model_state || lit_model != g_prop)) {
         VEHICLE::SET_VEHICLE_LIGHTS(g_prop, want);
         VEHICLE::SET_VEHICLE_FULLBEAM(g_prop, mode == LightsBright);
         model_state = want, lit_model = g_prop;
     }
-    if (mode == LightsOff) return;
-    // the beam: warm white, along where the camera looks
+    // The model's own headlights are the beam, like a car's (Ben, 2026-12-12):
+    // the game's spot lights, cool white, aimed with the frame. update_prop
+    // keeps the model drawn but see-through in the FPV view, so they shine.
+    // [Drone] HeadlightBeam=1: the mod's own row of lights instead.
+    static const bool own_beam = GetPrivateProfileIntA("Drone", "HeadlightBeam", 0, ini_path().c_str()) == 1;
+    g_model_beam = mode != LightsOff && vehicle && !own_beam;
+    if (mode == LightsOff || g_model_beam) return;
+    // the beam: cool white like a car's LED lights, along where the camera looks
     const bool bright = mode == LightsBright;
     const float *fw = f.camera.forward;
     const float reach = bright ? 60.0f : 35.0f;
@@ -383,7 +396,7 @@ void update_headlights(const fpv_frame &f) {
         const float t = float(i) / count;  // 0..1 along the beam, 1 at the aim point
         const float s = at * t;
         GRAPHICS::DRAW_LIGHT_WITH_RANGE(shv::vec(origin[0] + fw[0] * s, origin[1] + fw[1] * s, origin[2] + fw[2] * s),
-                                        255, 244, 225, std::max(3.0f, s * spread + back + 2.0f),
+                                        235, 242, 255, std::max(3.0f, s * spread + back + 2.0f),
                                         peak * (0.35f + 0.65f * t));
     }
 }
@@ -408,7 +421,18 @@ void update_prop(const fpv_frame &frame, bool fpv_view, float dt) {
     quat_mul(frame.rotation, g_prop_yaw, q);
     ENTITY::SET_ENTITY_COORDS_NO_OFFSET(g_prop, shv::vec(frame.position), false, false, false, 0.0f);
     shv::set_entity_quaternion(g_prop, q);
-    ENTITY::SET_ENTITY_VISIBLE(g_prop, !fpv_view);
+    // In the FPV view the camera sits inside the model. Hidden, its headlights
+    // go out too, so with the model's beam on it stays drawn, see-through.
+    const bool see_through = fpv_view && g_model_beam;
+    ENTITY::SET_ENTITY_VISIBLE(g_prop, !fpv_view || see_through);
+    static bool clear = false;
+    static Entity cleared;  // a new model (respawn, size change) starts opaque
+    if (cleared != g_prop) cleared = g_prop, clear = false;
+    if (see_through != clear) {
+        if (see_through) ENTITY::SET_ENTITY_ALPHA(g_prop, 0, false);
+        else ENTITY::RESET_ENTITY_ALPHA(g_prop);
+        clear = see_through;
+    }
     if (option(LedLights)) {
         draw_leds(frame, reach, fpv_view);
         tint_model_lights(frame);
@@ -762,6 +786,7 @@ void stop() {
         if (ENTITY::DOES_ENTITY_EXIST(g_borrowed)) {
             ENTITY::FREEZE_ENTITY_POSITION(g_borrowed, false);
             ENTITY::SET_ENTITY_VISIBLE(g_borrowed, true);
+            ENTITY::RESET_ENTITY_ALPHA(g_borrowed);  // see-through in the FPV view (update_prop)
         }
         g_prop = Entity{};
         g_borrowed = Entity{};
