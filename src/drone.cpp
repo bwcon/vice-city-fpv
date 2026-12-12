@@ -684,6 +684,7 @@ void start() {
     }
     fpv.fpv_world_set_raycast_callback(&world::raycast, nullptr);
     fpv.fpv_gps_set_home(nullptr);  // home is where the drone arms, as on a real quad
+    if (fpv.fpv_lap_timer_set_gate) fpv.fpv_lap_timer_set_gate(nullptr, 1);  // parked: the OSD hides the lap elements
     if (g_borrowed_session) lap_gate_start();  // a race: home and gate 0 on the start line
     g_size = -1;  // the first frame spawns the model for the quad's size
     if (!g_borrowed_session) gear::start(g_ped);  // in a race the player sits in the drone
