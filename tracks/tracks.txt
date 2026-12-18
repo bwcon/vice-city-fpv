@@ -1,0 +1,3 @@
+# Vice City FPV tracks from players, the newest one last. One line for each: name | by author | what it is | code
+Capri Circle | by WozFPV | laps, 17 gates, 372 m, Capri | VF1.DCIooAFYCeoBrbkIyCLKAugBHbcCtQI8ODJwiwIQgQQZ3gM3IzoBqgOyARFGCMwBlgMQVAZF3gMSPAOnAtACB04FzwNGE0oAuQPDAQ08AscB1wIOywQQ-gJvB4YBE-4DqQEPGQTmA7kBAxgElAHSAQjeAQHTAZwDB1gAzwKdAQKQAQIRKhA
+Beach Rolls and Skimming | by WozFPV | freestyle, 4 tricks, 453 m, Ocean Beach | VF1.GhrRBvcBOPgBmgzG2QK2cAwtADwAcugCMiIAmAICOMoDEhwAmAIYnQPYBGJyAJgCBPEFnAFuggEAmAIYpQS5Da0BVggoADGbBBoEDSgAPeMDNQMHKAAx5wMPBA4oABOVAgACACgAMd0DCgMGKADdAo8QqAKnBRAoAIQCjwN6agI8ALrW9w

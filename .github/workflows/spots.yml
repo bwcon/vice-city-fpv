@@ -1,0 +1,98 @@
+# Reads the issues of the "Submit spots" form (docs/BUILDING.md).
+#   A new or changed form: checks each spot, writes a table, and adds the label "ready for review" or "needs a fix".
+#   The comment "/approve CODE", from the owner of the repository: adds the spots to spots/spots.txt, puts that
+#   list on the web page of the repository, where the mod reads it, and closes the issue.
+#   The table has the code, and the code is made from the spots. If the form changed, the code does not fit any more, and
+#   nothing goes in. So nobody can change a spot between the look of the owner and the approval.
+# The text of an issue or a comment comes from a stranger. Only spots.py reads it, from the event file, and never the shell.
+name: Spots
+on:
+  issues:
+    types: [opened, edited]
+  issue_comment:
+    types: [created]
+  push:  # the owner changed the list by hand
+    branches: [main]
+    paths: [spots/spots.txt]
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: spots
+  cancel-in-progress: false
+jobs:
+  check:
+    if: github.event_name == 'issues' && startsWith(github.event.issue.title, '[Spots]')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ISSUE: ${{ github.event.issue.number }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: spots
+        run: python3 tools/spots/spots.py check "$GITHUB_EVENT_PATH" report.md >> "$GITHUB_OUTPUT"
+      - run: |
+          gh label create "spots" --color 1d76db --force
+          gh label create "ready for review" --color 0e8a16 --force
+          gh label create "needs a fix" --color d93f0b --force
+          if [ "$GOOD" = "true" ]; then add="ready for review" drop="needs a fix"; else add="needs a fix" drop="ready for review"; fi
+          gh issue edit "$ISSUE" --add-label "spots,$add" --remove-label "$drop"
+          gh issue comment "$ISSUE" --body-file report.md --edit-last --create-if-none
+        env:
+          GOOD: ${{ steps.spots.outputs.good }}
+  apply:
+    if: github.event_name == 'issue_comment' && !github.event.issue.pull_request && startsWith(github.event.comment.body, '/approve ') && github.event.comment.user.login == github.repository_owner && startsWith(github.event.issue.title, '[Spots]') && github.event.issue.state == 'open'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ISSUE: ${{ github.event.issue.number }}
+    outputs:
+      good: ${{ steps.spots.outputs.good }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - id: spots
+        run: python3 tools/spots/spots.py apply "$GITHUB_EVENT_PATH" report.md >> "$GITHUB_OUTPUT"
+      - if: steps.spots.outputs.good != 'true'
+        run: gh issue comment "$ISSUE" --body-file report.md
+      - if: steps.spots.outputs.good == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add spots
+          git diff --cached --quiet || { git commit -m "Spots from issue $ISSUE" && git push; }
+          gh issue comment "$ISSUE" --body-file report.md
+          gh issue close "$ISSUE"
+  # A push by a workflow starts no other workflow, so this job is here. tracks.yml publishes the same site: both put both lists in it. GitHub has web pages for public repositories only.
+  publish:
+    needs: apply
+    if: ${{ !cancelled() && !github.event.repository.private && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || needs.apply.outputs.good == 'true') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/checkout@v4  # the page of the mod
+        with:
+          ref: gh-pages
+          path: _site
+      - run: |
+          python3 tools/spots/spots.py
+          python3 tools/tracks/tracks.py
+          cp tracks/tracks.txt spots/spots.txt _site/
+      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/deploy-pages@v4

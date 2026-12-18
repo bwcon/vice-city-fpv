@@ -1,0 +1,33 @@
+name: Submit spots
+description: Send your saved spots to all players of the mod. The mod fills in this form for you.
+title: "[Spots] "
+labels: ["spots"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the spot! In the game, open the menu, then **Fly**, **Saved spots**, and choose **Submit my spots**. The mod fills in everything below.
+        Read it, and press **Create** (or **Submit new issue**). A person goes to each spot before all players get it.
+        With this form you agree that the spot comes with the mod and is on its web page, under the license of the mod and with the name that you see below.
+  - type: textarea
+    id: spots
+    attributes:
+      label: Spots
+      description: "One line for each spot: name | by you | area | code. You can change the name and your name, or delete a line. Do not change the code."
+      placeholder: "Roof of the mall | by Sam | Vice Beach | VS1.ArfA..."
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of Vice City FPV
+    validations:
+      required: false
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes (optional)
+      description: For example, what to fly there.
+    validations:
+      required: false

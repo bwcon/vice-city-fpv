@@ -1,0 +1,33 @@
+name: Submit tracks
+description: Send your own race tracks and freestyle challenges to all players of the mod. The mod fills in this form for you.
+title: "[Tracks] "
+labels: ["tracks"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the track! In the game, open your list of tracks or freestyle challenges (**F1**) and choose **Submit**. The mod fills in everything below.
+        Read it, and press **Create** (or **Submit new issue**). A person flies each track before all players get it.
+        With this form you agree that the track comes with the mod and is on its web page, under the license of the mod and with the name that you see below.
+  - type: textarea
+    id: tracks
+    attributes:
+      label: Tracks
+      description: "One line for each track: name | by you | what it is | code. You can change the name and your name, or delete a line. Do not change the code."
+      placeholder: "Beach loop | by Sam | laps, 17 gates, 214 m, Vice Beach | VF1.AiIE..."
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of Vice City FPV
+    validations:
+      required: false
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes (optional)
+      description: For example, how difficult it is, or a good drone for it.
+    validations:
+      required: false

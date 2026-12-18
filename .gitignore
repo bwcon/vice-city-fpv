@@ -1,0 +1,23 @@
+*.asi
+*.dll
+*.exe
+*.rpf
+*.wdr
+*.wft
+__pycache__/
+backups/
+build/
+build/
+dist/
+*.log
+
+# Typodermic EULA forbids sharing the Pricedown font
+assets/osd/pricedown-font/
+# fonts whose licences forbid sharing
+assets/osd/fonts/*-Font-Family/
+assets/osd/*-Font-Family.zip
+races.txt
+
+# Built from game files: never in the repository
+*.zdr
+*.ztyp

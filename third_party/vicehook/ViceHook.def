@@ -1,0 +1,26 @@
+; The functions ViceHook.dll exports to plugins (SDK/inc/main.h). The build
+; turns this into the import library the mod links against with dlltool.
+LIBRARY ViceHook.dll
+EXPORTS
+    blockGameInput
+    createTexture
+    drawImage
+    drawRect
+    drawText
+    getGameBase
+    getGameVersion
+    getHookVersion
+    keyboardHandlerRegister
+    keyboardHandlerUnregister
+    logLine
+    nativeCall
+    nativeExists
+    nativeInit
+    nativePush64
+    scriptRegister
+    scriptUnregister
+    scriptWait
+    showNotification
+    spawnObject
+    spawnPed
+    spawnVehicle

@@ -1,0 +1,8 @@
+# Vice City FPV spots from players, the newest one last. One line for each: name | by author | area | code
+Xero Gas Station | by WozFPV | South Kelly County | VS1.AM3DBvStAfoIeaAQ4g
+Downtown Capri Gazebo | by WozFPV | Capri | VS1.AIG4CKYjwALqAQKNig
+Top Of The World, Baby! | by WozFPV | Tequesta | VS1.AKFQn02eJtYCrvUn
+Construction Cranes | by WozFPV | Dalton Island | VS1.AMiCAssM6glfVK69
+Ocean Beach Rooftop | by WozFPV | Dalton Island | VS1.AJayAs8d-BM-iLCP
+Washington Beach | by WozFPV | Ocean Beach | VS1.APTSAr5uRPgBBOh5
+Beach Bench | by WozFPV | Ocean Beach | VS1.ALK_ApZsOOkBypHb

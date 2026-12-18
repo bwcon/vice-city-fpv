@@ -1,0 +1,61 @@
+<!DOCTYPE html><meta charset="utf-8">
+<!-- A spare logo, not docs/media/banner.jpg. Render it with: sh tools/render_logo.sh spare.jpg. The scene is drawn here (GPL-3.0, as the mod).
+     betaflight.svg and edgetx.png are the projects' own logos, unchanged: see THIRD_PARTY.md. -->
+<style>
+@font-face{font-family:Script;src:url("../osd/fonts/Yellowtail-Regular.ttf")}
+@font-face{font-family:Deco;src:url("../osd/fonts/Federo-Regular.ttf")}
+body{margin:0;background:#12051f}svg{display:block}
+.script{font:372px Script;text-anchor:middle}.deco{font:64px Deco;text-anchor:middle;letter-spacing:22px}
+</style>
+<svg width="1600" height="900" viewBox="0 0 1600 900">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop offset="0" stop-color="#1b0a3c"/><stop offset=".38" stop-color="#6a1f86"/><stop offset=".72" stop-color="#f0458f"/><stop offset="1" stop-color="#ffb05c"/></linearGradient>
+ <linearGradient id="sun" x2="0" y2="1"><stop offset="0" stop-color="#ffe98a"/><stop offset=".55" stop-color="#ff9a57"/><stop offset="1" stop-color="#ff3f94"/></linearGradient>
+ <linearGradient id="sea" x2="0" y2="1"><stop offset="0" stop-color="#b03a86"/><stop offset=".3" stop-color="#4b1a6b"/><stop offset="1" stop-color="#12051f"/></linearGradient>
+ <linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="0" y1="210" x2="0" y2="590"><stop offset="0" stop-color="#e9ffff"/><stop offset=".34" stop-color="#7fe9ff"/><stop offset=".56" stop-color="#ffb3e6"/><stop offset="1" stop-color="#ff3fa4"/></linearGradient>
+ <radialGradient id="shade"><stop offset="0" stop-color="#1b0636" stop-opacity=".62"/><stop offset="1" stop-color="#1b0636" stop-opacity="0"/></radialGradient>
+ <filter id="glow" x="-20%" y="-30%" width="140%" height="160%"><feGaussianBlur stdDeviation="14"/></filter>
+ <filter id="soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="5"/></filter>
+ <mask id="slats"><rect width="1600" height="900" fill="#fff"/><g id="cuts" fill="#000"/></mask>
+</defs>
+<rect width="1600" height="640" fill="url(#sky)"/><g id="stars" fill="#fff"/>
+<circle cx="800" cy="360" r="300" fill="#ff7aa8" opacity=".5" filter="url(#glow)"/>
+<circle cx="800" cy="360" r="285" fill="url(#sun)" mask="url(#slats)"/>
+<path id="town" fill="#3a1160"/><g id="lights" fill="#ffd28a"/>
+<rect y="640" width="1600" height="260" fill="url(#sea)"/><g id="waves" fill="#ffb27a"/>
+<g fill="#14051f"><path id="palms"/></g>
+<!-- racing quad, seen from the front -->
+<g id="quad" transform="translate(1165 118) rotate(-14) scale(1.12)">
+ <g fill="#14051f" stroke="#5ff0ff" stroke-width="3" stroke-linejoin="round">
+  <path d="M-118 -10L-28 -4L-28 12L-118 2ZM118 -10L28 -4L28 12L118 2Z"/>
+  <path d="M-128 -22h24v26h-24zM104 -22h24v26h-24z"/><path d="M-36 -24L-22 -36H22L36 -24V22L24 32H-24L-36 22Z"/>
+  <path d="M-20 -36V-52H20V-36"/><circle r="17"/></g>
+ <circle r="9" fill="#ff4fb0"/><circle cx="-4" cy="-4" r="3" fill="#fff"/>
+ <g fill="#8ff6ff" opacity=".55"><ellipse cx="-116" cy="-27" rx="66" ry="6"/><ellipse cx="116" cy="-27" rx="66" ry="6"/></g></g>
+<ellipse cx="800" cy="420" rx="760" ry="230" fill="url(#shade)"/>
+<g class="script"><g transform="translate(790 520) rotate(-5)">
+ <text stroke="#ff2f9f" stroke-width="52" stroke-linejoin="round" fill="none" filter="url(#glow)" opacity=".85">LibFPV</text>
+ <text stroke="#43e6ff" stroke-width="42" stroke-linejoin="round" fill="none">LibFPV</text>
+ <text stroke="#1a0530" stroke-width="34" stroke-linejoin="round" fill="none">LibFPV</text></g>
+ <text transform="translate(790 520) rotate(-5)" fill="url(#inkl)">LibFPV</text></g>
+<g class="deco"><text x="811" y="684" stroke="#1a0530" stroke-width="20" stroke-linejoin="round" fill="none">FOR VICE CITY</text>
+ <text x="811" y="684" fill="#ff5cb8" filter="url(#soft)">FOR VICE CITY</text><text x="811" y="684" fill="#fff0fa">FOR VICE CITY</text></g>
+<g id="partners"><image href="betaflight.svg" x="372" y="716" width="590" height="154"/>
+ <rect x="935" y="752" width="3" height="84" fill="#ff5cb8" opacity=".7"/>
+ <image href="edgetx.png" x="985" y="722" width="138" height="144"/></g>
+<g id="names" display="none" style="font:40px Deco;text-anchor:middle;letter-spacing:4px" fill="#ffd9f0"><text x="800" y="800">Flies real Betaflight  ·  Imports EdgeTX models</text></g>
+</svg>
+<script src="palm.js"></script><script>
+const $=i=>document.getElementById(i),NS=document.querySelector("svg");let s=7;const r=()=>(s=s*16807%2147483647)/2147483647;
+// The letters' gradient, in the rotated text's own coordinates.
+NS.querySelector("defs").insertAdjacentHTML("beforeend",'<linearGradient id="inkl" href="#ink" gradientUnits="userSpaceOnUse" x1="0" y1="-285" x2="0" y2="50"/>');
+// logo.html#names: the names as plain text, without the two logos.
+if(location.hash=="#names"){$("partners").remove();$("names").removeAttribute("display")}
+let h="";for(let i=0;i<8;i++)h+=`<rect x="400" y="${452+i*27}" width="800" height="${4+i*2.4}"/>`;$("cuts").innerHTML=h;
+h="";for(let i=0;i<90;i++)h+=`<circle cx="${r()*1600}" cy="${r()*230}" r="${.6+r()*1.3}" opacity="${.3+r()*.6}"/>`;$("stars").innerHTML=h;
+let d="M0 640",l="";for(let x=0;x<1600;){const w=26+r()*46,far=Math.abs(x-800)/800,t=40+r()*90+(far>.35&&far<.85?r()*130:0);d+=`V${640-t}h${w}`;
+ for(let a=x+6;a<x+w-6;a+=9)for(let b=640-t+9;b<632;b+=12)if(r()<.28)l+=`<rect x="${a}" y="${b}" width="3.4" height="4.6" opacity="${.35+r()*.6}"/>`;x+=w}
+$("town").setAttribute("d",d+"V640Z");$("lights").innerHTML=l;
+h="";for(let i=0;i<15;i++){const y=646+i*5.4,w=(420-i*16)*(.35+r()*.65);h+=`<rect x="${800-w/2+(r()-.5)*90}" y="${y}" width="${w}" height="2.2" rx="1" opacity="${.8-i*.04}"/>`}$("waves").innerHTML=h;
+$("palms").setAttribute("d",palm(95,905,690,.10,11)+palm(250,905,430,-.10,23)+palm(1500,905,740,-.07,31)+palm(1375,905,400,.12,47));
+</script>

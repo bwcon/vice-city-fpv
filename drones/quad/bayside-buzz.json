@@ -1,0 +1,81 @@
+{
+    "version": 1,
+    "name": "Bayside Buzz",
+    "fileName": "bayside-buzz",
+    "description": "The 65 mm whoop of Vice City FPV, for garages, balconies and beach bars. It flies as the BetaFPV Air65 II Freestyle of libfpv.",
+    "frameDragArea": {
+        "x": 0.0022,
+        "y": 0.0045,
+        "z": 0.0022
+    },
+    "frameDragConstant": 1.2,
+    "rotorDragFactor": 1.0,
+    "ductThrustGain": 0.3,
+    "electronicsPower": 2.0,
+    "mass": 0.0111,
+    "invInertia": {
+        "x": 83000.0,
+        "y": 65000.0,
+        "z": 118000.0
+    },
+    "rotorTurbulence": 0.015,
+    "gyroBaseNoiseAmp": 0.015,
+    "gyrobaseNoiseFreq": 333.0,
+    "frameHarmonic1Amp": 0.0,
+    "frameHarmonic1Freq": 0.0,
+    "frameHarmonic2Amp": 0.0,
+    "frameHarmonic2Freq": 0.0,
+    "minPropWashSpeed": 1.0,
+    "maxPropWashSpeed": 8.0,
+    "propWashAngleOfAttack": 0.15,
+    "propWashFactor": 1.0,
+    "maxGroundEffectDist": 0.1,
+    "motor1Pos": {
+        "x": 0.023,
+        "y": 0.006,
+        "z": -0.023
+    },
+    "motor2Pos": {
+        "x": 0.023,
+        "y": 0.006,
+        "z": 0.023
+    },
+    "motor3Pos": {
+        "x": -0.023,
+        "y": 0.006,
+        "z": -0.023
+    },
+    "motor4Pos": {
+        "x": -0.023,
+        "y": 0.006,
+        "z": 0.023
+    },
+    "motorVariance": {
+        "x": 0.98,
+        "y": 0.99,
+        "z": 0.985,
+        "w": 1.0
+    },
+    "motor": "BetaFPV 0702 25000kV",
+    "propeller": "Gemfan 1219S 3-blade",
+    "battery": "BetaFPV LAVA II 1S 320mAh",
+    "vtx": "BetaFPV Matrix 1S AIO VTX",
+    "soundMaxRpm": 48000.0,
+    "camera": {
+        "model": "BetaFPV C03",
+        "uptiltDeg": 20.0
+    },
+    "collision": {
+        "bodyRadius": 0.02,
+        "motorRadius": 0.017,
+        "canopy": {
+            "offset": {
+                "x": 0.0,
+                "y": 0.016,
+                "z": 0.014
+            },
+            "radius": 0.021
+        }
+    },
+    "category": "Vice City FPV"
+}

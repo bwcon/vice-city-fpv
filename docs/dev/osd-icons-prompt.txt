@@ -1,0 +1,49 @@
+Icon sheets for the VICE_CITY_NEON OSD font (Vice City FPV). Generate each sheet as its own
+image. After each prompt, the map gives the Betaflight glyph slot of each
+cell, row by row (cells 1 to 16), for tools/make_osd_font.py:
+  python -I tools/make_osd_font.py <base> <out> <preview.png> <sheet1.png> -
+  ... --more <sheet2.png> "<map>" --more <sheet3.png> "<map>"
+The script recolours every icon to the font's icon colour (neon cyan) unless
+--colour is given, so draw them white on black.
+
+STYLE (used in every prompt below)
+1980s Miami neon sign style: each icon drawn as one thick continuous rounded neon tube with round ends and soft curves, a touch of art deco geometry, no fill except where a shape must be solid, readable when shrunk to 24 pixels.
+
+SHEET 1: STATUS ICONS (the 16 ICON_SLOTS; no map needed)
+
+Icon sprite sheet: a precise 4 by 4 grid of 16 separate icons, each centred in its own equal square cell, pure black background, no grid lines, no text, no labels. Every icon is a single flat white shape. 1980s Miami neon sign style: each icon drawn as one thick continuous rounded neon tube with round ends and soft curves, a touch of art deco geometry, no fill except where a shape must be solid, readable when shrunk to 24 pixels. Leave clear black space between icons.
+Row 1: radio signal strength bars, throttle lever, small quadcopter drone hovering above a house, data cartridge with a record dot.
+Row 2: house, three-blade propeller, speedometer gauge with needle, thermometer.
+Row 3: antenna mast with radio waves, mountain peak with an up arrow, battery, globe with horizontal latitude lines.
+Row 4: globe with vertical longitude lines, drone with a clock, power button symbol, chequered race flag with a stopwatch.
+Square image, 1:1.
+
+Slots: 0x01 RSSI, 0x04 throttle, 0x05 over home, 0x10 blackbox log, 0x11 home,
+0x12 RPM, 0x70 speed, 0x7A temperature, 0x7B link quality, 0x7F altitude,
+0x97 main battery, 0x89 latitude, 0x98 longitude, 0x9C fly time, 0x9B on
+time, 0x79 previous lap.
+
+SHEET 2: HOME ARROWS (16 directions)
+
+Icon sprite sheet: a precise 4 by 4 grid of 16 separate arrows, each centred in its own equal square cell, pure black background, no grid lines, no text, no labels. Every arrow is the same bold flat white arrow; all 16 are identical except for their direction. 1980s Miami neon sign style: each icon drawn as one thick continuous rounded neon tube with round ends and soft curves, a touch of art deco geometry, no fill except where a shape must be solid, readable when shrunk to 24 pixels. Row 1: pointing straight down, then each next arrow turned 22.5 degrees counterclockwise: down, down-right-down, down-right, right-down-right. Row 2: right, right-up-right, up-right, up-right-up. Row 3: up, up-left-up, up-left, left-up-left. Row 4: left, left-down-left, down-left, down-left-down. Leave clear black space between arrows. Square image, 1:1.
+
+Map: 1=0x60,2=0x61,3=0x62,4=0x63,5=0x64,6=0x65,7=0x66,8=0x67,9=0x68,10=0x69,11=0x6A,12=0x6B,13=0x6C,14=0x6D,15=0x6E,16=0x6F
+
+SHEET 3: BATTERY METER AND FLIGHT SYMBOLS
+
+Icon sprite sheet: a precise 4 by 4 grid of 16 separate icons, each centred in its own equal square cell, pure black background, no grid lines, no text, no labels. Every icon is a flat white shape. 1980s Miami neon sign style: each icon drawn as one thick continuous rounded neon tube with round ends and soft curves, a touch of art deco geometry, no fill except where a shape must be solid, readable when shrunk to 24 pixels. Leave clear black space between icons.
+Row 1: four upright tall batteries with a small terminal cap, filled with stacked horizontal segments: full with 6 segments, 5 segments, 4 segments, 3 segments.
+Row 2: the same battery with 2 segments, the same battery with 1 segment, the same battery empty, a chequered race flag on a pole.
+Row 3: a quadcopter drone with a dashed path leading to a small house, a satellite with two solar panels drawn wide (it will be cut in half), a small upward chevron, a small downward chevron.
+Row 4: a left-pointing chevron, a right-pointing chevron, a curved arrow for roll (a half circle with an arrow head, lying on its side), a curved arrow for pitch (a half circle with an arrow head, standing upright).
+Square image, 1:1.
+
+Map: 1=0x90,2=0x91,3=0x92,4=0x93,5=0x94,6=0x95,7=0x96,8=0x24,9=0x71,10=0x1E+0x1F,11=0x75,12=0x76,13=0x02,14=0x03,15=0x14,16=0x15
+Cell 10 is split: its left half goes to 0x1E (SYM_SAT_L) and its right half to 0x1F (SYM_SAT_R).
+
+KEPT FROM BETAFLIGHT'S FONT (recoloured, no image needed)
+
+Units (V, A, mAh, m, ft, km/h, mph, m/s, degrees), compass letters and
+heading scale, minute and second marks, artificial horizon and crosshair,
+stick overlay and progress bar. These are text-like and read best as
+Betaflight draws them.
