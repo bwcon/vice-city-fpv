@@ -344,8 +344,8 @@ The mod does not change game files or saves.
 
 **To the other FPV projects for this game.** This mod would be much smaller without you:
 
-- [Noclip FPV Drone](https://github.com/noclipfpv/noclip-fpv-drone) by NoclipFPV inspired me to bring my FPV mod to this game, and
-  this mod is based on it.
+- [Noclip FPV Drone](https://github.com/noclipfpv/noclip-fpv-drone) by NoclipFPV inspired me to bring my own FPV mod to this
+  game, and I learned from how it checks for collisions.
 - [LarpFPV](https://github.com/Printathan/LarpFPV) by Printathan: how people notice the drone, how the drone models get into the
   game, and the radio in the hands of your pilot. And [the fork](https://github.com/schuberty/LarpFPV) by schuberty: people who
   fall over after a hard hit.
@@ -355,6 +355,8 @@ The mod does not change game files or saves.
 **To the people whose work flies this drone:**
 
 - [libfpv](https://github.com/hammerill/libfpv) by hammerill: the simulator and the settings window. Nothing here flies without it.
+  This mod started from my earlier mod [gtave-fpv](https://github.com/bwcon/gtave-fpv), a port of hammerill's
+  [gtaiv-fpv](https://github.com/hammerill/gtaiv-fpv).
 - [Betaflight](https://github.com/betaflight/betaflight) by its team, and [SimITL](https://github.com/AJ92/SimITL) by AJ92: the
   flight controller and the physics.
 - [ViceHook](https://github.com/0x000NULL/vicehook) and [vicerpf](https://github.com/0x000NULL/vicerpf) by Ethan Aldrich: the script
