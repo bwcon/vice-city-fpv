@@ -15,6 +15,10 @@ angle mode, air mode and turtle mode work as on a real drone.
 
 🌴 **[Check out my other mods here](https://bwcon.github.io/vcmods/)**
 
+> [!NOTE]
+> This is a community mod. It is not the official libfpv mod for the game. Hammerill, the author of libfpv, plans that one for the
+> official PC version: [libfpv/vice-city-fpv](https://github.com/libfpv/vice-city-fpv).
+
 | Freestyle combos | The game's drone races |
 |---|---|
 | ![A front flip in a combo at dusk](docs/media/freestyle.jpg) | ![A race gate in the train yard](docs/media/race.jpg) |
