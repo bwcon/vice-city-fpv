@@ -190,7 +190,7 @@ Where it comes from:
 ## 7. One menu for everything
 
 - **F1 opens the menu**, on foot and in flight. In flight the drone waits for you.
-- **Seven tabs**: Fly, Drone, OSD, Tracks, Freestyle, Radio and About.
+- **Eight tabs**: Fly, Realism, Drone, OSD, Tracks, Freestyle, Radio and About.
 - **Choose your drone** and its look, with a picture of each.
 - **Set up your radio in 3D.**
 - **Change every key**, with a warning when another program uses it.
@@ -216,25 +216,30 @@ These were first in the GTA V and Cyberpunk 2077 FPV mods, and they are all in V
 
 Not here yet: the car radio while you fly, from the GTA V mod.
 
-## 9. With thanks to LarpFPV and LeonidaFPV
+## 9. With thanks to NoclipFPV, LarpFPV and LeonidaFPV
 
-Two other FPV mods for this game had great ideas. We took them over with credit, under the GPL-3.0, and changed them to fit
-this mod:
+Three other FPV mods for this game had great ideas. Noclip FPV Drone by NoclipFPV is where the wish for this mod came from. We
+took over the ideas with credit, under the GPL-3.0, and changed them to fit this mod:
 
 | Feature | From | What is different here |
 |---|---|---|
-| Trick detector and combos | LeonidaFPV | More tricks: snap roll, slide and near miss. Each trick has a place, so challenges can use it. Hard turns do not count |
-| Freestyle challenges | New | Built on the trick detector: tricks become zones on the map, to share and beat |
-| O4 style OSD | LeonidaFPV | A third style next to analog and HD, with height, distance and speed added |
-| Compass and pilot marker | LeonidaFPV | The compass strip and the marker |
-| Saved spots | LeonidaFPV | In the menu, with names |
-| The look of the menu | LeonidaFPV | Seven tabs, our tracks and challenges in it, and a 3D radio from their radio model |
-| Phone app | LeonidaFPV | Opens our menu. Off by default, because it changes the phone while the game runs |
-| Second drone look | LeonidaFPV | An option next to our own models |
+| The idea to bring an FPV mod to this game | Noclip FPV Drone | Inspired this mod, which grew from our own earlier FPV mod |
+| How to check for collisions | Noclip FPV Drone | The same options for the check, in our own flight code |
 | People notice the drone and get hurt | LarpFPV | Also the option to use the game's own reactions |
 | Knock-over | LarpFPV (fork by schuberty) | Only a heavy drone knocks people over |
 | Camera that stays out of walls | LarpFPV | |
 | Goggles and radio on the pilot | LarpFPV | Fitted with sliders, and with our own models |
 | Models given to the game as loose files | LarpFPV | Built on your computer from a pack, with no game files in the download |
+| Trick detector and combos | LeonidaFPV | More tricks: snap roll, slide and near miss. Each trick has a place, so challenges can use it. Hard turns do not count |
+| Freestyle challenges | New | Built on the trick detector: tricks become zones on the map, to share and beat |
+| O4 style OSD | LeonidaFPV | A third style next to analog and HD, with height, distance and speed added |
+| Compass and pilot marker | LeonidaFPV | The compass strip and the marker |
+| Saved spots | LeonidaFPV | In the menu, with names |
+| The look of the menu | LeonidaFPV | Eight tabs, our tracks and challenges in it, and a 3D radio from their radio model |
+| Phone app | LeonidaFPV | Opens our menu. Off by default, because it changes the phone while the game runs |
+| Second drone look | LeonidaFPV | An option next to our own models |
+
+Thanks also to Hammerill: this mod grew from [gtaiv-fpv](https://github.com/hammerill/gtaiv-fpv), and
+[libfpv](https://github.com/hammerill/libfpv) flies the drone.
 
 [THIRD_PARTY.md](../THIRD_PARTY.md) lists every work and license.

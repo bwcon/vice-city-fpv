@@ -6,11 +6,11 @@ Vice City FPV is GPL-3.0 (see `LICENSE`). It uses the work below. Every license 
 
 | Work | By | License | Used for |
 |---|---|---|---|
-| [gtaiv-fpv](https://github.com/hammerill/gtaiv-fpv) | hammerill | GPL-3.0 | The base of this mod, through its port [gtave-fpv](https://github.com/bwcon/gtave-fpv) by bwcon |
 | [Noclip FPV Drone](https://github.com/noclipfpv/noclip-fpv-drone) | NoclipFPV | GPL-3.0 | The idea to bring an FPV mod to this game, and the options of the collision check |
 | [LarpFPV](https://github.com/Printathan/LarpFPV) | Printathan | GPL-3.0 | People notice the drone and get hurt, camera distance from walls, controller in the hand |
-| [LeonidaFPV](https://github.com/0x-denzel/LeonidaFPV) | DeraFPV (Chidera Okonkwo) | GPL-3.0 | The trick detector and the combo rules and pictures, the O4 style OSD, the compass, the saved spots, the look of the menu, the phone app |
 | [LarpFPV fork](https://github.com/schuberty/LarpFPV) | schuberty | GPL-3.0 | Knock-over |
+| [LeonidaFPV](https://github.com/0x-denzel/LeonidaFPV) | DeraFPV (Chidera Okonkwo) | GPL-3.0 | The trick detector and the combo rules and pictures, the O4 style OSD, the compass, the saved spots, the look of the menu, the phone app |
+| [gtaiv-fpv](https://github.com/hammerill/gtaiv-fpv) | hammerill | GPL-3.0 | The base of this mod, through its port [gtave-fpv](https://github.com/bwcon/gtave-fpv) by bwcon |
 | [ViceHook](https://github.com/0x000NULL/vicehook) SDK | Ethan Aldrich | MIT | Script host headers, `third_party/vicehook` |
 | Native list (NativeDB) from ScriptHook VI (`github.com/modpapi/scripthook-vi`, not online any more) | ScriptHook VI contributors | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | `natives.h`, changed by ViceHook into C++ wrappers |
 | [ReShade](https://github.com/crosire/reshade) 6.8.0 headers | Patrick Mours | BSD-3-Clause or MIT | Settings tab and lens effect, `third_party/reshade` |
