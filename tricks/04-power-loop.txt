@@ -1,0 +1,10 @@
+trick Power Loop
+author WozFPV
+level intermediate
+video https://www.youtube.com/watch?v=Ip7JBqRNDzg headmazta
+about Fly fast, give throttle and pull back. Cut the throttle at the top, when you are upside down. Keep pulling until you are level again, then give throttle to catch the drone.
+height 5
+speed 6
+pull 360 +-50 in 5
+climb 4.5
+pause 1

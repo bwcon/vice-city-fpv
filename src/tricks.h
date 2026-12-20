@@ -10,6 +10,8 @@ namespace tricks {
 
 // Script fiber, every flight tick. `counting` false (one of the game's races, a lap of our own): the combo waits at zero.
 void tick(const fpv_frame &frame, float dt, bool counting);
+// The frame as the detector takes it, without what is around the drone.
+Pose pose_of(const fpv_frame &frame);
 // What landed since the last call. Script fiber.
 std::vector<Landed> take();
 // The drone was put elsewhere: the running combo is dropped.

@@ -1,0 +1,11 @@
+trick Split-S
+author WozFPV
+level intermediate
+video https://www.youtube.com/watch?v=gepPp2OyXUQ headmazta
+about Roll upside down, then pull back until you fly level the other way. It costs height, so start high.
+height 15
+roll 180 +-60
+pull to level +-60
+time 4
+pause 2
+drop 3.5

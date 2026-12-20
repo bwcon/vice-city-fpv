@@ -1,0 +1,9 @@
+trick Rewind
+author WozFPV
+level intermediate
+video https://www.youtube.com/watch?v=JRv6e2CGwMA headmazta
+about Roll quickly until you are upside down, stop, and at once roll back the same way that you came. Both halves are short and hard. Start high and with some throttle, because the drone falls in the middle.
+height 10
+roll 180 +-30 in 0.6
+roll -180 +-30 in 0.6
+pause 0.4

@@ -22,6 +22,7 @@
 #include "project.h"
 #include "race.h"
 #include "radio.h"
+#include "trainer.h"
 #include "tricks.h"
 #include "ui.h"
 
@@ -253,7 +254,7 @@ void draw_zones(ImDrawList *dl, const render::Rect &picture, render::api_runtime
         tricks::tag(dl, runtime, z.trick, 1, x - size * 0.95f, y, size, alpha);
         char text[24];
         std::snprintf(text, sizeof text, "%.0f m", far_off);
-        ui::text(dl, runtime, ui::SemiBold, x, y + size * 0.6f, v.h * 0.024f, 0.5f, IM_COL32(255, 255, 255, int(255 * alpha)), text, 1);
+        ui::text(dl, runtime, ui::Strong, x, y + size * 0.6f, v.h * 0.024f, 0.5f, IM_COL32(255, 255, 255, int(255 * alpha)), text, 1);
     }
     if (in) {  // inside: the picture's edges glow, the trick at the top
         const ImU32 pink = IM_COL32(255, 61, 139, 110), none = IM_COL32(255, 61, 139, 0);
@@ -348,6 +349,7 @@ void draw(reshade::api::effect_runtime *runtime) {
     }
     nav::draw(dl, runtime, r, frame, have_home ? home : nullptr);
     tricks::draw(dl, runtime, r);
+    if (drone::own_tracks()) trainer::draw(dl, runtime, r);
     if (stick_overlay()) draw_sticks(dl, r, frame);
     draw_race(dl, r, runtime);
 }

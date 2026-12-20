@@ -148,6 +148,8 @@ std::string put_pilot(const std::string &file);
 void load_track(const std::string &file);
 void start_track();  // the loaded one
 bool recording();
+// No track any more, for a lesson of the trick trainer. False while one is recorded.
+bool close_track();
 // The menu's button for the record keys. Any thread.
 void ask_recording(bool freestyle);
 // The file of a recording that was just saved, once: the menu asks for a name.

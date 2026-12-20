@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.1.0
+
+### Freestyle Trick Trainer
+
+- Learn tricks in the Freestyle tab of the menu: Roll, Yaw Spin, Split-S, Power Loop and Rewind. You fly a trick, and the mod
+  tells you what to change. Three clean tries in a row finish a lesson.
+- Each lesson has a short text, its steps and a link to a video.
+- Your own lessons: put a text file with the steps of a trick into `fpv-data\tricks`.
+
+### New menu
+
+- The menu has a new look, with new colors and fonts. The messages and the lesson panel have it too.
+- The credits in the menu show what each one is for.
+- The key hints show Backspace beside Esc.
+- The key that closes the menu does not reach the game. LB and RB change the tab of this menu only.
+- The messages of this mod do not cover the messages of other mods that use the same places.
+
+### Tricks
+
+- Eighteen new tricks: Perch, Wall Tap, Ceiling Tap, Barrel Roll, Immelmann, Grind, Backwards Dive, Trippy Spin, Vanny Roll,
+  Blind Loop, Yaw Spin, Rewind, Juicy Flick, Barani, Stall, Wall Ride, Building Dive and Orbit. A Barrel Roll is a roll with the
+  throttle on, so the drone flies a spiral. A Perch is a landing on something high and narrow. The ideas for the seven from Yaw
+  Spin to Building Dive are from LeonidaFPV.
+- Tricks in fast flight, with the nose far down, count right. Two flips or rolls in a row give two of the same trick.
+- The color of a trick's badge shows how hard it is: green, yellow or pink.
+- The tricks know the camera's uptilt: a roll or a spin about the camera's axes is one whole turn.
+- A Rubik's Cube can also be half a flip, a whole roll and half a flip. A Matty Flip can also be pushed forward.
+
 ## 1.0.0 (first public version)
 
 There is no earlier release. The list shows what the mod can do now.

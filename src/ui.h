@@ -1,13 +1,14 @@
 // Letters and pictures for the mod's own screens (the menu, the O4 style OSD, the combo display), drawn with ReShade's
-// ImGui. Render thread only. The fonts are Saira and Open Sans (SIL OFL 1.1), baked by tools/make_ui_font.py.
+// ImGui. Render thread only. The fonts are Saira, Open Sans, Goldman and Chakra Petch (SIL OFL 1.1), baked by tools/make_ui_font.py.
 #pragma once
 
 #include "render.h"
 
 namespace ui {
 
-enum Font { Medium, SemiBold, Bold, ExtraBold, BoldItalic, ExtraBoldItalic, OpenSans, FontCount };
-// Medium, SemiBold and Bold are Saira Condensed (the menu), the others Saira (displays).
+enum Font { ExtraBold, BoldItalic, ExtraBoldItalic, OpenSans, Title, Strong, Value, Plain, FontCount };
+// The first three are Saira (the combo, the O4 style OSD). Title is Goldman, slanted; Strong, Value and Plain are Chakra Petch
+// Bold Italic, Medium Italic and Medium: the menu, the cards, the lessons (look.h).
 
 // `x`: the left edge, the middle or the right edge for `align` 0, 0.5 or 1; `y`: the top of the line; `size`: the line's
 // height in pixels (capitals are about 0.7 of it). ASCII and the signs ° × · – — ' ". `shadow`: 0 none, 1 a dark soft edge.

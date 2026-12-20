@@ -187,7 +187,7 @@ void hold(bool on) {
 // ---- Sharing (spot_code.h), as race.cpp shares tracks
 
 // The repository with the form, and the version that the form says: race.cpp's.
-constexpr char kRepo[] = "https://github.com/bwcon/vice-city-fpv", kVersion[] = "1.0.0";
+constexpr char kRepo[] = "https://github.com/bwcon/vice-city-fpv", kVersion[] = VICECITYFPV_NUMBER;
 
 // The spots from players: one text of share lines, the newest spot last. It
 // comes with the mod (tools/spots/spots.py writes it), and the web page has a

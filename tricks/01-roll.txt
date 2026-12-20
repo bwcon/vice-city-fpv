@@ -1,0 +1,8 @@
+trick Roll
+author WozFPV
+level beginner
+video https://www.youtube.com/watch?v=9tO6nreM4aw headmazta
+about Fly forward and climb a little. Then push the roll stick all the way to one side until you are upright again, and let go. The drone falls while it is upside down, so give some throttle before you roll.
+height 8
+roll 360 +-35 in 1.2
+keep 4

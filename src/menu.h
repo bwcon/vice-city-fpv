@@ -1,5 +1,5 @@
-// The main menu: fly, realism, drone, OSD, tracks, freestyle, radio. Its look (the frosted panel, the pink to orange row, the
-// teal switches, the sizes) is from LeonidaFPV's MenuPanel.hx by DeraFPV (GPL-3.0).
+// The main menu: fly, realism, drone, OSD, tracks, freestyle, radio. Its look is our own (look.h); the
+// first one was from LeonidaFPV's MenuPanel.hx by DeraFPV (GPL-3.0).
 #pragma once
 
 #include "render.h"

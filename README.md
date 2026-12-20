@@ -27,7 +27,9 @@ angle mode, air mode and turtle mode work as on a real drone.
 | **The O4 style OSD** | **The Leonida Lightning** |
 | ![A lifeguard tower with the O4 style OSD](docs/media/o4-osd.jpg) | ![The drone with pink LEDs in the grass](docs/media/leds.jpg) |
 | **No goggles overlay, if you like it clean** | **One menu for everything** |
-| ![A roll combo at the beach at night, without the goggles frame](docs/media/no-overlay.jpg) | ![The menu with the Drone tab](docs/media/menu.jpg) |
+| ![A roll combo at the beach at night, without the goggles frame](docs/media/no-overlay.jpg) | ![The menu in flight, with the drone that waits](docs/media/menu.jpg) |
+| **The Freestyle Trick Trainer tells you what to change** | **Three clean tries, lesson done** |
+| ![The hint PULL FURTHER: 70 DEGREES WERE MISSING after a power loop](docs/media/trainer-hint.jpg) | ![The third clean power loop of a lesson](docs/media/trainer-clean.jpg) |
 
 ## The story
 
@@ -64,8 +66,10 @@ The full list, with everything from libfpv and the earlier mods, is in [docs/FEA
 
 ### Freestyle
 
-- **Tricks and combos.** The mod sees rolls, snap rolls, flips, Split-S, power loops, Matty flips, inverted yaw spins, power
-  dives, slides, near misses of cars, skims and gaps. Different tricks in a row multiply your score, up to x10. A crash loses the combo.
+- **Freestyle Trick Trainer.** Pick a trick in the menu and fly it. After each try the mod tells you what to change. Three clean
+  tries in a row finish a lesson. See [Freestyle Trick Trainer](#freestyle-trick-trainer).
+- **33 tricks and combos.** The mod sees rolls, flips, Split-S, power loops, Immelmanns, grinds, wall taps, perches, near misses of
+  cars, gaps and more. Different tricks in a row multiply your score, up to x10. A crash loses the combo.
 - **Freestyle challenges.** Press J, fly your tricks, and press J again. Each trick becomes a zone on the map, and your score
   is the one to beat. Other players then do the same tricks in the same places.
 - **Share your challenges** in the same way as tracks: with the form on GitHub, or as text.
@@ -234,6 +238,21 @@ to a place within 1 km of the first gate, open the track in the menu and choose 
 
 You need a GitHub account. The mod itself sends nothing. A person flies each track before all players get it.
 
+## Freestyle Trick Trainer
+
+1. Start the drone with F3.
+2. Open the menu with F1. In the **Freestyle** tab, choose **Learn tricks** and then a trick.
+3. Read the steps, or choose **Watch the video**. Then choose **Start the lesson**.
+4. Fly the trick. The panel shows each step with what you flew, and the mod tells you one thing to change.
+5. Do three clean tries in a row to finish the lesson.
+
+There are lessons for Roll, Yaw Spin, Split-S, Power Loop and Rewind. Combos, races and challenges are off during a lesson. To stop,
+open the lesson in the menu and choose **End the lesson**.
+
+To practice at the same place each time, save a spot with the name `Training place`. Then **Go to the training place** takes you there.
+
+You can write your own lessons. Copy a file from `mods\ViceCityFPV\tricks` to `mods\ViceCityFPV\fpv-data\tricks` and change it.
+
 ## Freestyle challenges
 
 | Key | Action |
@@ -350,7 +369,7 @@ The mod does not change game files or saves.
   game, and the radio in the hands of your pilot. And [the fork](https://github.com/schuberty/LarpFPV) by schuberty: people who
   fall over after a hard hit.
 - [LeonidaFPV](https://github.com/0x-denzel/LeonidaFPV) by DeraFPV (Chidera Okonkwo): the trick detector and the combos, the O4
-  style OSD, the look of the menu, the compass, the saved spots, the phone app, and the LeonidaFPV drone with its whoops.
+  style OSD, the original menu design, the compass, the saved spots, the phone app, and the LeonidaFPV drone with its whoops.
 
 **To the people whose work flies this drone:**
 

@@ -1,6 +1,6 @@
 """Make src/ui_font.h: the letters of the mod's own screens as one texture.
 
-The fonts (Saira, Saira Condensed, Open Sans, all OFL) are in assets/ui/fonts. The header holds a 4-bit alpha image in
+The fonts (Saira, Open Sans, Goldman, Chakra Petch, all OFL) are in assets/ui/fonts. The header holds a 4-bit alpha image in
 base64, three pixels in two characters, and each letter's place in it.
 
 Usage: python tools/make_ui_font.py assets/ui/fonts src/ui_font.h
@@ -11,8 +11,8 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 # in the order of ui::Font
-FONTS = ["SairaCondensed-Medium", "SairaCondensed-SemiBold", "SairaCondensed-Bold", "Saira-ExtraBold", "Saira-BoldItalic",
-         "Saira-ExtraBoldItalic", "OpenSans-Regular"]
+FONTS = ["Saira-ExtraBold", "Saira-BoldItalic", "Saira-ExtraBoldItalic", "OpenSans-Regular",
+         "GoldmanSlanted-Bold", "ChakraPetch-BoldItalic", "ChakraPetch-MediumItalic", "ChakraPetch-Medium"]
 CHARS = [chr(c) for c in range(32, 127)] + list("°×·–—")
 EM, WIDTH = 64, 1024
 GRID = 4  # letters start on whole pixels of the quarter size image too, with a gap there (ui.cpp makes the smaller ones)
@@ -61,7 +61,7 @@ def main(fonts, dst):
         text.append(BASE64[v >> 6] + BASE64[v & 63])
     text = "".join(text)
     with open(dst, "w", encoding="ascii", newline="\n") as f:
-        f.write("// Made by tools/make_ui_font.py from Saira, Saira Condensed and Open Sans (OFL). Do not edit.\n#pragma once\n\nnamespace ui_font {\n\n")
+        f.write("// Made by tools/make_ui_font.py from Saira, Open Sans, Goldman and Chakra Petch (OFL). Do not edit.\n#pragma once\n\nnamespace ui_font {\n\n")
         f.write(f"constexpr int kWidth = {WIDTH}, kHeight = {height}, kEm = {EM}, kLetters = {len(CHARS)};\n")
         f.write("constexpr unsigned short kMore[] = {" + ", ".join(hex(ord(c)) for c in CHARS[95:]) + "};  // after ASCII 32 to 126\n")
         f.write("struct Glyph {\n    short x, y, w, h;  // in the image\n    short left, top;   // from the pen on the baseline\n    float advance;\n};\n")

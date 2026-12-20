@@ -38,6 +38,7 @@
 #include "render.h"
 #include "shv.h"
 #include "standin.h"
+#include "trainer.h"
 #include "tricks.h"
 #include "wind.h"
 #include "world.h"
@@ -2098,8 +2099,9 @@ void tick() {
     launch_step("the goggles");
     launch_done();
     if (race::take_new_run()) tricks::start_run();
-    tricks::tick(frame, dt, tracks_here() && !race::racing() && g_respawn_wait <= 0);
-    if (tricks::take_ping()) racesound::play(racesound::Gate);  // the notch of the trick wheel
+    trainer::tick(frame, dt, tracks_here() && g_respawn_wait <= 0);
+    tricks::tick(frame, dt, tracks_here() && !race::racing() && trainer::current().empty() && g_respawn_wait <= 0);
+    if (tricks::take_ping() | trainer::take_ping()) racesound::play(racesound::Gate);  // the notch of the trick wheel
     race::note_tricks(tricks::take(), tricks::score());
     if (tracks_here()) race::tick(frame, !fpv.fpv_overlay_wants_input() && !(trackmenu::busy() || menu::busy()));  // not in the game's own races
     if (frame.flags & FPV_DRONE_RESPAWN_REQUEST) respawn();  // the radio's respawn switch, as R

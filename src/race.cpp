@@ -637,7 +637,7 @@ void check_gates(const fpv_frame &f) {
         // a respawn or a teleport is not a path
         if (!g_track.gates[g_next].trick && dx * dx + dy * dy + dz * dz < 900 && crossed(g_track.gates[g_next], g_prev, b)) pass_gate(f.sim_time);
         // a trick that this version does not know, or a skim, which has no place: flying into the zone is enough
-        if (const Gate &g = g_track.gates[g_next]; g.trick && (g.trick >= tricks::TrickCount || g.trick == tricks::Skim) &&
+        if (const Gate &g = g_track.gates[g_next]; g.trick && !tricks::sees(g.trick) &&
                                                    std::hypot(std::hypot(b[0] - g.x, b[1] - g.y), b[2] - g.z) <= g.radius)
             pass_gate(f.sim_time);
         for (const tricks::Landed &l : g_landed) {
@@ -1298,6 +1298,13 @@ bool recording() {
     return g_recording;
 }
 
+bool close_track() {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (g_recording) return false;
+    if (!g_track.gates.empty()) unload();
+    return true;
+}
+
 std::string take_saved() {
     std::lock_guard<std::mutex> lock(g_mutex);
     return std::exchange(g_saved, std::string());
@@ -1426,7 +1433,7 @@ std::string add_tracks(const std::string &text) {
 
 // The repository with the form, and the version that the form says.
 static const char *const kRepo = "https://github.com/bwcon/vice-city-fpv";
-static const char *const kVersion = "1.0.0";
+static const char *const kVersion = VICECITYFPV_NUMBER;
 
 void (*open_url)(const std::string &) = [](const std::string &url) {
     // on its own thread: the browser can take seconds to start

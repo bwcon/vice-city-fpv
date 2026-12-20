@@ -4,6 +4,8 @@
 #undef NDEBUG
 #include <cassert>
 #include <cstring>
+#include <fstream>
+#include <iterator>
 
 #include "../src/menu.cpp"
 #include "../src/o4osd.cpp"
@@ -110,6 +112,7 @@ namespace lens {
 void toggle_goggles() { g_bezel = !g_bezel; }
 }
 namespace render {
+ImVec2 msvc_vec2(ImVec2 (*)()) { return {}; }
 bool bezel() { return g_bezel; }
 }
 namespace nav {
@@ -186,6 +189,29 @@ std::string submit_tracks(const std::vector<std::string> &files) {
     return "Your browser has a form with " + std::to_string(files.size()) + " tracks. Read it and press Create.";
 }
 }  // namespace race
+namespace race {
+static std::string g_url;
+void (*open_url)(const std::string &) = [](const std::string &url) { g_url = url; };
+}  // namespace race
+namespace trainer {
+static std::vector<Info> g_all;
+static std::string g_now;
+static bool g_refuses = false;
+std::vector<Info> lessons(bool) { return g_all; }
+std::string start(const std::string &name) { return g_refuses ? "Save your recording first." : (g_now = name, ""); }
+void stop() { g_now.clear(); }
+std::string current() { return g_now; }
+static void load() {  // the files that come with the mod; the second one is done
+    for (const char *file : {"01-roll.txt", "02-yaw-spin.txt", "03-split-s.txt", "04-power-loop.txt", "05-rewind.txt"}) {
+        std::ifstream in(std::string(TRICKS_DIR "/") + file, std::ios::binary);
+        Info i{};
+        std::string why;
+        assert(lesson::parse({std::istreambuf_iterator<char>(in), {}}, i.lesson, why));
+        i.done = g_all.size() == 1;
+        g_all.push_back(i);
+    }
+}
+}  // namespace trainer
 namespace fpvapi {
 Api fpv;
 bool loaded() { return g_loaded; }
@@ -232,15 +258,33 @@ uint64_t *nativeCall() {
 }
 void keyboardHandlerRegister(KeyboardHandler h) { g_handler = h; }
 void keyboardHandlerUnregister(KeyboardHandler) { g_handler = nullptr; }
-void blockGameInput(uint32_t) {}
+static int g_blocks = 0;
+void blockGameInput(uint32_t) { ++g_blocks; }
 void showNotification(const char *s) { g_notified = s; }
 }
 
 // ---- The draw list: what is drawn goes into a text, and into the file
 static std::string g_text;
+static std::vector<std::pair<std::string, float>> g_at;  // each text and its top
 static FILE *g_out;
 static bool g_dump = false;
+// A draw list for what writes its corners itself (look.h's gradients): the six of one quad, until the next thing is drawn.
+alignas(ImDrawList) static char g_list[sizeof(ImDrawList)];
+static ImDrawVert g_corner[6];
+static ImDrawIdx g_index[6];
+static bool g_quad = false;
+static ImDrawList *list() { return reinterpret_cast<ImDrawList *>(g_list); }
+static void reserve(ImDrawList *, int, int) {
+    list()->_VtxWritePtr = g_corner, list()->_IdxWritePtr = g_index, list()->_VtxCurrentIdx = 0, g_quad = true;
+}
+static void flush(FILE *out) {
+    if (!std::exchange(g_quad, false) || !out) return;
+    std::fprintf(out, "mesh");
+    for (const ImDrawVert &v : g_corner) std::fprintf(out, " %f %f %08X", v.pos.x, v.pos.y, unsigned(v.col));
+    std::fprintf(out, "\n");
+}
 template <class... Args> static void put(const char *format, Args... args) {
+    flush(g_dump ? g_out : nullptr);
     if (g_dump) std::fprintf(g_out, format, args...);
 }
 namespace ui {
@@ -251,7 +295,7 @@ float width(Font font, float size, const char *text) {
 }
 void text(ImDrawList *, render::api_runtime *, Font font, float x, float y, float size, float align, ImU32 colour, const char *text, float) {
     assert(x - width(font, size, text) * align >= 0 && x + width(font, size, text) * (1 - align) <= ImGui::GetIO().DisplaySize.x);
-    g_text += std::string(text) + "\n";
+    g_text += std::string(text) + "\n", g_at.push_back({text, y});
     put("text %d %f %f %f %f %08X %s\n", int(font), x, y, size, align, colour, text);
 }
 bool picture(ImDrawList *, render::api_runtime *, const char *name, float sx, float sy, float sw, float sh, float x, float y, float w, float h, ImU32 tint, float) {
@@ -263,7 +307,7 @@ alignas(ImGuiIO) static char g_io[sizeof(ImGuiIO)];
 static imgui_function_table g_table;
 static void set_table() {
     g_table.GetIO = []() -> ImGuiIO & { return *reinterpret_cast<ImGuiIO *>(g_io); };
-    g_table.GetBackgroundDrawList = [](ImGuiViewport *) -> ImDrawList * { return nullptr; };
+    g_table.GetBackgroundDrawList = [](ImGuiViewport *) -> ImDrawList * { return list(); };
     g_table.ImDrawList_AddRectFilled = [](ImDrawList *, const ImVec2 &a, const ImVec2 &b, ImU32 c, float r, ImDrawFlags f) { put("rect %f %f %f %f %08X %f %d\n", a.x, a.y, b.x, b.y, c, r, f); };
     g_table.ImDrawList_AddRect = [](ImDrawList *, const ImVec2 &a, const ImVec2 &b, ImU32 c, float r, ImDrawFlags f, float t) { put("frame %f %f %f %f %08X %f %d %f\n", a.x, a.y, b.x, b.y, c, r, f, t); };
     g_table.ImDrawList_AddRectFilledMultiColor = [](ImDrawList *, const ImVec2 &a, const ImVec2 &b, ImU32 c0, ImU32 c1, ImU32 c2, ImU32 c3) { put("multi %f %f %f %f %08X %08X %08X %08X\n", a.x, a.y, b.x, b.y, c0, c1, c2, c3); };
@@ -271,7 +315,12 @@ static void set_table() {
     g_table.ImDrawList_AddCircle = [](ImDrawList *, const ImVec2 &a, float r, ImU32 c, int, float t) { put("ring %f %f %f %08X %f\n", a.x, a.y, r, c, t); };
     g_table.ImDrawList_AddEllipseFilled = [](ImDrawList *, const ImVec2 &a, const ImVec2 &r, ImU32 c, float, int) { put("ellipse %f %f %f %f %08X\n", a.x, a.y, r.x, r.y, c); };
     g_table.ImDrawList_AddTriangleFilled = [](ImDrawList *, const ImVec2 &a, const ImVec2 &b, const ImVec2 &c, ImU32 col) { put("triangle %f %f %f %f %f %f %08X\n", a.x, a.y, b.x, b.y, c.x, c.y, col); };
-    g_table.ImDrawList_AddConvexPolyFilled = [](ImDrawList *, const ImVec2 *p, int n, ImU32 c) { put("poly %d %f %f %f %f %08X\n", n, p[0].x, p[0].y, p[2].x, p[2].y, c); };
+    g_table.ImDrawList_AddConvexPolyFilled = [](ImDrawList *, const ImVec2 *p, int n, ImU32 c) {
+        put("poly %08X", c);
+        for (int i = 0; i < n; ++i) put(" %f %f", p[i].x, p[i].y);
+        put("%s\n", "");
+    };
+    g_table.ImDrawList_PrimReserve = [](ImDrawList *l, int n, int m) { flush(g_dump ? g_out : nullptr), reserve(l, n, m); };
     g_table.ImDrawList_AddLine = [](ImDrawList *, const ImVec2 &a, const ImVec2 &b, ImU32 c, float t) { put("line %f %f %f %f %08X %f\n", a.x, a.y, b.x, b.y, c, t); };
     g_table.ImDrawList_PushClipRect = [](ImDrawList *, const ImVec2 &a, const ImVec2 &b, bool) { put("clip %f %f %f %f\n", a.x, a.y, b.x, b.y); };
     g_table.ImDrawList_PopClipRect = [](ImDrawList *) { put("%s\n", "unclip"); };
@@ -294,24 +343,39 @@ static void press(int vk) {
     g_handler(vk, 1, scan, FALSE, FALSE, TRUE, TRUE);
     menu::tick(), frames(12);
     if (!menu::g_open) return;
-    menu::Brush b{};
-    b.s = b.alpha = 1;
-    assert(b.wrap(ui::Medium, 24, menu::kLeftW, menu::g_view.about).size() <= 2);
-    const menu::Pane &p = menu::g_view.pane;
-    if (p.quad < 0 && p.radio < 0)
-        assert(92 + (p.by.empty() ? 0 : 30) + 50 * p.lines.size() + (p.lines.empty() ? 0 : 18) + 33 * b.wrap(ui::Medium, 25, menu::kPaneW, p.text).size() <= menu::kPanelH - 88);
-    float tabs = 24;
-    for (const char *t : menu::kTabs) tabs += b.wide(ui::Bold, 34, t) + 56;
-    assert(tabs <= menu::kW);
+    // every text has its place
+    menu::Pen p{};
+    p.s = p.alpha = 1;
+    const menu::View &v = menu::g_view;
+    const int rows = int(v.rows.size());
+    const menu::Help help = menu::help_of(p, v.about);
+    assert(help.lines.size() <= 3);
+    if (v.page != menu::Setup) {
+        const bool head = v.page != menu::Main;
+        const float step = std::min(64.0f, (head ? 474.0f : 530.0f) / float(std::max(rows, 8))), end = menu::kTop + (head ? 76 : 24) + step * float(rows) - 6;
+        assert(help.lines.empty() || end <= menu::kTop + menu::kHigh - 22 - float(help.lines.size() - 1) * help.step - help.size * 0.7f);
+    }
+    const menu::Room room = menu::room_of(p, v.pane);
+    assert(room.end <= menu::kPaneEnd + 1 && (v.pane.quad < 0 && v.pane.radio < 0 ? true : room.picture > 220));
+    assert(menu::g_hints_end < menu::kRight + menu::kRightW - 30);
+    assert(menu::kTabX + p.wide(ui::Title, 48, menu::kTitle) + 106 + p.wide(ui::Strong, 21, v.foot) < 1500);
+    const bool both = menu::g_page != menu::Name && menu::g_page != menu::Setup && menu::g_capture < 0;
+    assert(!both || (g_text.find("BACKSPACE\n") != std::string::npos && g_text.find("ESC\n") != std::string::npos));
+    for (const menu::Row &r : v.rows) assert(p.wide(ui::Value, menu::kWhatSize, r.what) * 0.8f <= menu::kRowW - 46);  // a long one gets smaller, never "..."
+    for (const char *t : menu::kTabs) assert(p.wide(ui::Strong, 27, t) <= menu::kTabW - 34);
 }
 static void press(int vk, int times) {
     for (; times > 0; --times) press(vk);
 }
-static bool shows(const char *s) { return g_text.find(s) != std::string::npos; }
+static bool shows(const char *s) {  // capitals or not, on one line or wrapped
+    std::string text = look::upper(g_text), flat = text;
+    std::replace(flat.begin(), flat.end(), '\n', ' ');
+    return (text + flat).find(look::upper(s)) != std::string::npos;
+}
 static void page(const char *title) {
     if (!g_out) return;
     std::fprintf(g_out, "page %s %f %f\n", title, ImGui::GetIO().DisplaySize.x, ImGui::GetIO().DisplaySize.y);
-    g_dump = true, frames(1), g_dump = false;
+    g_dump = true, frames(1), flush(g_dump ? g_out : nullptr), g_dump = false;
 }
 
 int main(int argc, char **argv) {
@@ -421,7 +485,7 @@ int main(int argc, char **argv) {
     menu::tick(), frames(1);
     if (g_out) {
         std::fprintf(g_out, "page %s %f %f\n", "drone, lights", ImGui::GetIO().DisplaySize.x, ImGui::GetIO().DisplaySize.y);
-        g_dump = true, frames(1), g_dump = false;
+        g_dump = true, frames(1), flush(g_dump ? g_out : nullptr), g_dump = false;
     }
     // its color: the row is there while the strip is on
     press(VK_UP, 4);
@@ -502,8 +566,8 @@ int main(int argc, char **argv) {
     assert(shows("TRACKS FROM PLAYERS") && menu::g_sel[menu::Main] == 0);
     // from players: the newest first; sort and search; no new name, not deleted, not sent
     press(VK_DOWN), press(VK_RETURN);
-    const auto order = [](const char *a, const char *b) { return shows(a) && shows(b) && g_text.find(a) < g_text.find(b); };
-    assert(online::g_asked == 1 && shows("3 TRACKS") && shows("2 new tracks!") == false && shows("2 NEW TRACKS!"));
+    const auto order = [](const char *a, const char *b) { return shows(a) && shows(b) && look::upper(g_text).find(a) < look::upper(g_text).find(b); };
+    assert(online::g_asked == 1 && shows("3 TRACKS") && shows("2 new tracks!"));
     assert(order("AIRPORT RUN", "PIER LOOP") && order("PIER LOOP", "PORT SPRINT") && !shows("CRANE DIVE") && !shows("SUBMIT MY"));
     press(VK_DOWN), press(VK_RETURN);
     assert(shows("NEAREST FIRST") && order("PORT SPRINT", "AIRPORT RUN") && order("AIRPORT RUN", "PIER LOOP"));
@@ -544,7 +608,43 @@ int main(int argc, char **argv) {
     press(VK_F1), press('E');
     assert(shows("PIER TRICKS") && shows("12400"));
     page("freestyle");
+    // the lessons
+    trainer::load(), menu::tick(), frames(2);
+    assert(shows("LEARN TRICKS") && shows("1 OF 5 DONE"));
     press(VK_RETURN);
+    assert(shows("YAW SPIN") && shows("DONE") && shows("POWER LOOP") && shows("INTERMEDIATE") && shows("8 M OR HIGHER") && shows("ROLL 360"));
+    page("lessons");
+    for (int i = 0; i < 5; ++i) press(VK_DOWN);  // press() checks that each text fits
+    press(VK_DOWN, 2);
+    assert(shows("PULL TO LEVEL") && shows("IN 4 S") && shows("DROP 3.5 M") && shows("INTERMEDIATE, BY WOZFPV"));
+    press(VK_RETURN), page("a lesson");
+    assert(shows("START THE LESSON") && shows("WATCH THE VIDEO") && shows("HEADMAZTA") && shows("GO TO THE TRAINING PLACE"));
+    press(VK_DOWN), press(VK_RETURN);
+    assert(race::g_url == "https://www.youtube.com/watch?v=gepPp2OyXUQ" && shows("opens in your browser"));
+    g_went = -1;
+    press(VK_DOWN), press(VK_RETURN);
+    assert(g_went == -1 && shows("There is none yet."));
+    g_places.push_back({1, 2, 3, 0, "training PLACE"});
+    press(VK_RETURN);
+    assert(g_went == 100 && !menu::holds());
+    g_places.pop_back();
+    press(VK_F1), press(VK_RETURN), press(VK_DOWN, 2), press(VK_RETURN);
+    trainer::g_refuses = true, press(VK_RETURN);
+    assert(trainer::g_now.empty() && shows("Save your recording first.") && menu::g_open);
+    trainer::g_refuses = false, press(VK_RETURN);
+    assert(trainer::g_now == "Split-S" && !menu::g_open && menu::take_launch());  // on foot the drone starts too
+    press(VK_F1), press(VK_RETURN), press(VK_DOWN, 2);
+    assert(shows("RUNNING"));
+    press(VK_RETURN), press(VK_RETURN);
+    assert(trainer::g_now.empty() && shows("START THE LESSON") && shows("The lesson is over."));
+    g_flying = true, press(VK_RETURN);
+    assert(trainer::g_now == "Split-S" && !menu::g_open && !menu::take_launch());
+    g_flying = false, trainer::stop();
+    press(VK_F1), press(VK_RETURN), press(VK_DOWN, 2), press(VK_RETURN), press(VK_ESCAPE);
+    assert(menu::g_page == menu::Lessons && menu::g_sel[menu::Lessons] == 2);
+    press(VK_ESCAPE);
+    assert(shows("MY CHALLENGES") && menu::g_sel[menu::Main] == 0);
+    press(VK_DOWN), press(VK_RETURN);
     assert(shows("MY CHALLENGES") && shows("PIER TRICKS") && shows("SUBMIT MY CHALLENGES") && shows("6 TRICKS") && shows("edges of your picture glow pink"));
     press(VK_ESCAPE), press(VK_DOWN), press(VK_RETURN);
     assert(shows("CHALLENGES FROM PLAYERS") && shows("1 CHALLENGE") && shows("CRANE DIVE") && shows("9000 PTS") && shows("zone of three rings"));
@@ -555,7 +655,7 @@ int main(int argc, char **argv) {
     press(VK_RETURN);
     assert(shows("FLY") && shows("LOAD TO PRACTICE") && shows("zone of three rings"));
     press(VK_ESCAPE, 2);
-    assert(shows("RECORD A CHALLENGE") && menu::g_sel[menu::Main] == 1);
+    assert(shows("RECORD A CHALLENGE") && menu::g_sel[menu::Main] == 2);
     press(VK_F1);
     // a recording in flight: the menu asks for a name by itself, and everything waits
     g_flying = true, race::save("new", "Track 2026-12-18 05:00", "", false, 0, 120), race::g_just_saved = "new";
@@ -576,6 +676,36 @@ int main(int argc, char **argv) {
     press(VK_F1), g_flying = false;
     toast::g_drawn = 0;
     press(VK_F1), press('E');
+    // the game gets nothing while the menu is open, and for 300 ms after it
+    menu::tick(), g_blocks = 0, menu::tick();
+    assert(menu::g_open && g_blocks == 1);
+    press(VK_F1), g_blocks = 0, menu::tick();
+    assert(!menu::g_open && g_blocks == 1);
+    Sleep(320), menu::tick();
+    assert(g_blocks == 1 && menu::busy());
+    press(VK_F1);
+    // the pad: LB and RB change the tab when they go up alone. tick() has no pad here: one queue for each step
+    {
+        constexpr unsigned kLb = 0x100, kRb = 0x200, kStick = 0x40, kOpens = 0x80, kRightPad = 0x08, kDownPad = 0x02;
+        const auto pads = [](std::vector<unsigned> steps) {
+            menu::pad_buttons(0), menu::g_keys.clear();
+            for (const unsigned b : steps) menu::pad_buttons(b);
+            std::vector<menu::Key> out;
+            for (const menu::Press &p : menu::g_keys) out.push_back(p.key);
+            menu::g_keys.clear(), menu::g_held = menu::None;
+            return out;
+        };
+        using Keys = std::vector<menu::Key>;
+        assert(pads({kLb}).empty() && pads({kRb}).empty());
+        assert(pads({kLb, 0}) == Keys{menu::TabLeft} && pads({kRb, 0}) == Keys{menu::TabRight});
+        assert(pads({kRb, kRb | kStick, kRb, 0}).empty() && pads({kStick, kStick | kRb, kStick, 0}).empty());  // HUD Meters
+        assert(pads({kRb, kRb | kRightPad, kRb, 0}).empty() && pads({kLb, kLb | kRb, kRb, 0}).empty());       // ViceMenu
+        assert(pads({kRb, kRb | kRightPad, 0, kRb, 0}) == Keys{menu::TabRight});                               // and then one alone
+        assert(pads({kLb, kLb | kOpens, kLb, 0}) == Keys{menu::Toggle});
+        assert((pads({kDownPad, 0, kRightPad, 0}) == Keys{menu::Down, menu::Right}));
+        assert(pads({~0u, kRb, 0}).empty());  // it was down before the menu listened
+        menu::g_pad = false;
+    }
     // the radio setup
     press('E');
     assert(shows("RADIOMASTER TX16S"));
@@ -637,9 +767,13 @@ int main(int argc, char **argv) {
     assert(g_vk[keys::Camera] == 'B');
     press(VK_ESCAPE), press('E');
     assert(shows("DERAFPV") && shows("ViceCityFPV") && shows("BY WOZFPV"));
-    press(VK_DOWN, 2);
-    assert(shows("NoclipFPV: inspired me to port my mod to this game."));
-    press(VK_UP, 2);
+    assert(shows("Original menu design, tricks, O4 style OSD, saved spots, phone app") && shows("The base of this mod") && shows("The physics of the drone"));  // what each is for, without a choice
+    press(VK_DOWN), press(VK_UP);
+    assert(menu::g_view.rows[0].label == "Noclip FPV Drone" && menu::g_view.rows[5].label == "libfpv" && shows("NoclipFPV: inspired me to port my mod to this game.") && shows("LESSON VIDEOS") && shows("HEADMAZTA"));
+    press(VK_DOWN, 9);
+    assert(shows("VICERPF") && shows("Reads the game files"));
+    page("about, the end");
+    press(VK_UP, 9);
     page("about");
     // other screens
     press('E'), screen(5120, 1440), frames(3), page("fly, ultra-wide"), screen(1280, 1024), frames(3), page("fly, 5 to 4"), screen(1920, 1080);
@@ -688,22 +822,48 @@ int main(int argc, char **argv) {
     assert(shows("People calm down: ON.") && !shows("Track saved"));
     if (g_out) {
         std::fprintf(g_out, "page %s %f %f\n", "toasts", ImGui::GetIO().DisplaySize.x, ImGui::GetIO().DisplaySize.y);
-        g_dump = true, g_text.clear(), toast::draw(nullptr), g_dump = false;
+        g_dump = true, g_text.clear(), toast::draw(nullptr), flush(g_dump ? g_out : nullptr), g_dump = false;
     }
-    toast::g_cards.back().at -= toast::kShowMs + 1, toast::draw(nullptr);
+    {  // the oldest at the top; a card of another mod that came before them stands over them all
+        const auto y_of = [](const char *start) {
+            for (int i = 0; i < 30; ++i) g_at.clear(), toast::draw(nullptr);
+            for (const auto &t : g_at)
+                if (t.first.find(start) == 0) return t.second;
+            return -1.0f;
+        };
+        const float old = y_of("Nothing saved"), young = y_of("People calm down");
+        assert(old > 40 && old < 80 && y_of("No track") > old + 50 && young > y_of("No track") + 50);
+        const HANDLE map = OpenFileMappingA(FILE_MAP_ALL_ACCESS, FALSE, ("Local\\ViceCityModCards." + std::to_string(GetCurrentProcessId())).c_str());
+        auto *const all = static_cast<toast::Place *>(MapViewOfFile(map, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(toast::Place) * toast::kPlaces));
+        int used = 0;
+        for (int i = 0; i < toast::kPlaces; ++i) used += all[i].until > LONG64(GetTickCount64());
+        assert(map && all && used == int(toast::kMost));
+        toast::Place &other = all[9];
+        other.since = LONG64(toast::g_cards.back().at) - 500, other.height = 104, other.until = LONG64(GetTickCount64()) + 60000;
+        assert(std::fabs(y_of("Nothing saved") - old - 104) < 1 && std::fabs(y_of("People calm down") - young - 104) < 1);
+        other.since = LONG64(GetTickCount64()) + 500;  // and a younger one moves nothing
+        assert(std::fabs(y_of("Nothing saved") - old) < 1);
+        other.until = 0;
+        toast::leave_place(toast::g_cards.back()), toast::g_cards.pop_back(), toast::draw(nullptr);
+        used = 0;
+        for (int i = 0; i < toast::kPlaces; ++i) used += all[i].until > LONG64(GetTickCount64());
+        assert(used == int(toast::kMost) - 1 && std::fabs(y_of("No track") - old) < 1);  // they move up
+    }
+    toast::show("One more"), toast::g_cards.back().at -= toast::kShowMs + 1, toast::draw(nullptr);  // and one goes by itself
     assert(toast::g_cards.size() == toast::kMost - 1);
     // the badge: one at a time, beside the cards, gone after 2 s
     toast::show("People: calm\nNobody minds the drone", toast::BadgeTeal);
     toast::show("People: race reactions\nAs in the game's drone races", toast::BadgePink);
     assert(toast::g_cards.size() == toast::kMost - 1 && toast::g_badge.kind == toast::BadgePink);
     for (int i = 0; i < 4; ++i) g_text.clear(), toast::draw(nullptr);
-    assert(shows("PEOPLE: RACE REACTIONS") && shows("As in the game's drone races") && !shows("CALM"));
+    assert(shows("PEOPLE: RACE REACTIONS") && shows("As in the game's drone races") && !shows("PEOPLE: CALM"));
     if (g_out) {
         std::fprintf(g_out, "page %s %f %f\n", "badge", ImGui::GetIO().DisplaySize.x, ImGui::GetIO().DisplaySize.y);
-        g_dump = true, g_text.clear(), toast::draw(nullptr), g_dump = false;
+        toast::g_badge.at -= 500;  // all there, no longer on its way in
+        g_dump = true, g_text.clear(), toast::draw(nullptr), flush(g_dump ? g_out : nullptr), g_dump = false;
     }
     toast::g_badge.at -= toast::kBadgeMs + 1, g_text.clear(), toast::draw(nullptr);
-    assert(!shows("PEOPLE") && toast::g_badge.text.empty());
+    assert(!shows("PEOPLE: ") && toast::g_badge.text.empty());
     toast::g_drawn = 0, toast::show("Headlights: bright\nFlood beam", toast::BadgeCyan);
     assert(g_notified == "Headlights: bright: Flood beam" && toast::g_badge.text.empty());
     // the O4 view: what it says is what the drone's data says
@@ -721,7 +881,7 @@ int main(int argc, char **argv) {
             }
             if (!g_out || !title) return;
             std::fprintf(g_out, "page %s %f %f\n", title, 1920.0, 1080.0), g_dump = true;
-            o4osd::draw(reinterpret_cast<ImDrawList *>(list), nullptr, {0, 0, 1920, 1080}, f, e), g_dump = false;
+            o4osd::draw(reinterpret_cast<ImDrawList *>(list), nullptr, {0, 0, 1920, 1080}, f, e), flush(g_dump ? g_out : nullptr), g_dump = false;
         };
         fly(3, "o4, all good");
         assert(shows("01:05") && shows("50\n") && shows("23.6V") && shows("H  21m") && shows("D  0m") && !shows("signal") && !shows("battery"));

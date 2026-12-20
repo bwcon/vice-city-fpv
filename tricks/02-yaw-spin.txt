@@ -1,0 +1,8 @@
+trick Yaw Spin
+author WozFPV
+level beginner
+video https://www.youtube.com/watch?v=xB8kZMV1HGY headmazta
+about Fly slowly and level. Push the yaw stick to one side for one whole turn, and hold your throttle so that you stay at the same height. Let go a little before the end, because the drone needs a moment to stop.
+height 3
+spin 360 +-40 in 2
+keep 3

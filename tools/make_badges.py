@@ -1,29 +1,40 @@
-"""The trick badges combo.png has no art for: drawn in its style and added in a new row at the bottom.
+"""The badge of every trick, in the style of the art in combo.png, in rows at its bottom: green for a beginner's trick,
+yellow for an intermediate one, pink for an advanced one. Names and levels come from src/trick_rules.h.
 
-    python tools/make_badges.py    # rewrites assets/ui/combo.png, prints the rects for kTags in src/tricks.cpp
+    python tools/make_badges.py    # rewrites assets/ui/combo.png and the rects in src/tricks.cpp
 
-A slanted sticker with a bevel, white bold italic letters with a thick dark edge and a dark drop. Orange: rotations,
-pink: the knife edge, the near miss and the slide, purple in gold: the skim kind. A second run draws the row again.
+A slanted sticker with a bevel, white bold italic letters with a thick dark edge and a dark drop. A second run draws the
+rows again.
 """
-import os, sys
+import os, re, sys
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PNG = os.path.join(HERE, "..", "assets", "ui", "combo.png")
+CODE = os.path.join(HERE, "..", "src", "tricks.cpp")
 FONT = os.path.join(HERE, "..", "assets", "ui", "fonts", "Saira-ExtraBoldItalic.ttf")
 H, S = 96, 4  # a badge's height; drawn this many times larger, then made small
-ORANGE = ((255, 178, 84), (249, 160, 70), (226, 118, 50), (255, 214, 128))  # top, bottom, bevel, highlight
+# top, bottom, bevel, highlight
+GREEN = ((92, 208, 112), (52, 176, 84), (26, 118, 56), (176, 246, 178))
+YELLOW = ((255, 214, 72), (246, 184, 34), (190, 126, 12), (255, 240, 160))
 PINK = ((246, 66, 130), (238, 44, 112), (196, 24, 84), (255, 140, 180))
-PURPLE = ((112, 52, 160), (84, 34, 132), (52, 20, 84), (150, 90, 200))
-GOLD = ((255, 236, 150), (206, 160, 78))
-BADGES = [("KNIFE EDGE", PINK), ("SNAP ROLL", ORANGE), ("FRONT FLIP", ORANGE), ("BACK FLIP", ORANGE), ("LAWN MOWER", PURPLE), ("NEAR MISS", PINK), ("RUBIK'S CUBE", ORANGE), ("SLIDE", PINK)]
+TOP = 749  # the rows begin here; above them is LeonidaFPV's art
+
+
+def tricks():
+    """(name, level) for each trick, in the order of the enum."""
+    rules = open(os.path.join(HERE, "..", "src", "trick_rules.h"), encoding="utf-8").read()
+    names = re.findall(r'"([^"]*)"', re.search(r"names\[TrickCount\] = \{(.*?)\};", rules, re.S).group(1))
+    levels = [int(n) for n in re.findall(r"\d+", re.search(r"levels\[TrickCount\] = \{(.*?)\};", rules, re.S).group(1))]
+    assert len(names) == len(levels), (len(names), len(levels))
+    return list(zip(names, levels))[1:]
 
 
 def badge(text, colours):
     top, bottom, bevel, light = colours
     lines = text.split(" ")
-    size = (39 if len(lines) > 1 else 54) * S
+    size = (39 if len(lines) > 1 else 54 if len(text) < 9 else 44) * S
     font = ImageFont.truetype(FONT, size)
     widths = [font.getlength(t) for t in lines]
     lean, pad, edge = 22 * S, 12 * S, 5 * S
@@ -40,27 +51,19 @@ def badge(text, colours):
         mid = (y0 + y1) // 2 + 2 * S
         inset = (widths[0] - widths[1]) / 2
         shapes = [para(x0, x1 - lean, y0, mid + S), para(x0 + inset, x1 - lean - inset, mid, y1)]
-    framed = colours is PURPLE
     for sh in shapes:
-        d.polygon([(x + edge, y + edge) for x, y in sh], fill=(150, 104, 40) if framed else bevel)
+        d.polygon([(x + edge, y + edge) for x, y in sh], fill=bevel)
     mask = Image.new("L", img.size, 0)
     md = ImageDraw.Draw(mask)
-    if framed:  # the gold frame, the purple inside it
-        for sh in shapes:
-            d.polygon(sh, fill=GOLD[1])
-        g = 4 * S
-        for sh in shapes:
-            md.polygon([(sh[0][0] + g, sh[0][1] + g), (sh[1][0] - g, sh[1][1] + g), (sh[2][0] - g, sh[2][1] - g), (sh[3][0] + g, sh[3][1] - g)], fill=255)
-    else:
-        for sh in shapes:
-            md.polygon(sh, fill=255)
+    for sh in shapes:
+        md.polygon(sh, fill=255)
     grad = Image.new("RGBA", img.size)
     gd = ImageDraw.Draw(grad)
     for y in range(img.size[1]):  # lighter at the top
         t = min(max((y - y0) / (y1 - y0), 0), 1)
         gd.line([(0, y), (w, y)], fill=tuple(int(a + (b - a) * t) for a, b in zip(top, bottom)) + (255,))
     img.paste(grad, (0, 0), mask)
-    d.line(shapes[0][:2], fill=GOLD[0] if framed else light, width=2 * S)
+    d.line(shapes[0][:2], fill=light, width=2 * S)
     # the letters: a dark drop, a thick dark edge, white
     letters = Image.new("RGBA", img.size, (0, 0, 0, 0))
     ld = ImageDraw.Draw(letters)
@@ -79,22 +82,27 @@ def badge(text, colours):
 
 
 def main():
-    sheet = Image.open(PNG).convert("RGBA").crop((0, 0, 2048, 845))  # the art before this row: a second run redraws the row
-    pics = [badge(t, c) for t, c in BADGES]
-    y = sheet.size[1] + 2
-    out = Image.new("RGBA", (sheet.size[0], y + H), (0, 0, 0, 0))
-    out.paste(sheet, (0, 0))
-    x = 0
-    for (t, _), p in zip(BADGES, pics):
-        out.alpha_composite(p, (x, y))
-        print(f'{t}: {{"", {x}, {y}, {p.size[0]}, {H}}}')
+    art = Image.open(PNG).convert("RGBA").crop((0, 0, 2048, TOP - 2))
+    pics = [badge(name.upper(), (GREEN, YELLOW, PINK)[level]) for name, level in tricks()]
+    places, x, y = [], 0, TOP
+    for p in pics:
+        if x + p.size[0] > art.size[0]:
+            x, y = 0, y + H + 2
+        places.append((x, y, p.size[0]))
         x += p.size[0] + 2
-    if "--preview" in sys.argv:
-        big = Image.new("RGBA", (x, H + 4), (90, 120, 90, 255))
-        big.alpha_composite(out.crop((0, y - 2, x, y + H + 2)))
-        big.resize((x * 2, (H + 4) * 2)).save(sys.argv[-1])
-    else:
-        out.save(PNG, optimize=True)
+    out = Image.new("RGBA", (art.size[0], y + H + 2), (0, 0, 0, 0))
+    out.paste(art, (0, 0))
+    for p, (x, y, _) in zip(pics, places):
+        out.alpha_composite(p, (x, y))
+    out.save(PNG, optimize=True)
+    rects = ["{}"] + ['{"", %d, %d, %d, %d}' % (x, y, w, H) for x, y, w in places]
+    lines = ["constexpr Piece kTags[TrickCount] = {  // written by tools/make_badges.py"]
+    lines += ["    " + ", ".join(rects[i:i + 5]) + "," for i in range(0, len(rects), 5)] + ["};"]
+    src = open(CODE, "rb").read().decode()
+    end = "\r\n" if "\r\n" in src else "\n"
+    src, n = re.subn(r"constexpr Piece kTags\[TrickCount\] = \{.*?\};(?=\s*\n)", lambda m: end.join(lines), src, count=1, flags=re.S)
+    assert n == 1
+    open(CODE, "wb").write(src.encode())
 
 
 if __name__ == "__main__":

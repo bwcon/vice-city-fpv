@@ -19,7 +19,7 @@ with open(os.path.join(HERE, "..", "..", "src", "areas.h"), encoding="utf-8") as
     h = h.read()
     AREAS = [(n, float(x), float(y)) for n, x, y in re.findall(r'\{"([^"]+)", (-?\d+), (-?\d+)\}', h)]
     NEAR = float(re.search(r"kNearArea = (\d+)", h)[1])
-TRICKS = 16  # the last one in src/trick_rules.h
+TRICKS = 34  # the last one in src/trick_rules.h
 SKIMS = (9, 13, 14)  # skim, lawn mower (scored by the second), near miss (wherever a car is): never a zone
 NAME, LINES, GATES = 48, 50, 250  # the length of a name, the lines in one form, the gates of a track
 

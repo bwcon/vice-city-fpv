@@ -141,8 +141,11 @@ Where it comes from:
 
 ## 4. Freestyle
 
-- **The mod sees 13 tricks**: roll, snap roll, front flip, back flip, Split-S, power loop, Matty flip, inverted yaw spin, power
-  dive, slide, near miss, skim and gap.
+- **The mod sees 33 tricks**: roll, snap roll, barrel roll, front flip, back flip, Split-S, power loop, Matty flip, barani, yaw spin,
+  inverted yaw spin, rewind, juicy flick, Rubik's cube, power dive, building dive, stall, orbit, wall ride, knife edge, slide,
+  near miss, skim, gap, Immelmann, grind, backwards dive, trippy spin, vanny roll, blind loop, wall tap, ceiling tap and perch.
+- **The color of a badge shows how hard the trick is**: green for beginners, yellow for intermediate and pink for advanced.
+- **It knows your camera angle.** Rolls and spins about the camera's axes count right, from 0 to 70 degrees of uptilt.
 - **Combos up to x10.** Each new kind of trick in a row adds to the multiplier. The same trick again scores less, so variety wins.
 - **Doubles and triples** when you repeat a rotation at once.
 - **Bonus points** close to a wall and at high speed.
@@ -151,6 +154,15 @@ Where it comes from:
 - **Near misses of cars, and slow wide Split-S and power loops** are counted too.
 - **Combo art** with the trick names, the multiplier and the points, in Vice City colors.
 - **No false tricks** from hard racing turns, tumbles or a paused game. And combos stay out of your races.
+
+### Freestyle Trick Trainer
+
+- **Five lessons** in the Freestyle tab: Roll, Yaw Spin, Split-S, Power Loop and Rewind. Each one has a short text, the steps and
+  a link to a video by headmazta.
+- **The mod coaches you.** After each try you see what you flew and one thing to change, for example "ROLL FURTHER: 60 DEGREES
+  WERE MISSING" or "PULL SOONER".
+- **Three clean tries in a row finish a lesson.**
+- **Write your own lessons.** A trick is a small text file in `fpv-data\tricks`. The files in `tricks` are the examples.
 
 ### Freestyle challenges
 
@@ -230,16 +242,17 @@ took over the ideas with credit, under the GPL-3.0, and changed them to fit this
 | Camera that stays out of walls | LarpFPV | |
 | Goggles and radio on the pilot | LarpFPV | Fitted with sliders, and with our own models |
 | Models given to the game as loose files | LarpFPV | Built on your computer from a pack, with no game files in the download |
-| Trick detector and combos | LeonidaFPV | More tricks: snap roll, slide and near miss. Each trick has a place, so challenges can use it. Hard turns do not count |
+| Trick detector and combos | LeonidaFPV | More tricks: snap roll, barrel roll, orbit, Immelmann, slide, grind, near miss and more. Each trick has a place, so challenges can use it. Hard turns do not count |
 | Freestyle challenges | New | Built on the trick detector: tricks become zones on the map, to share and beat |
 | O4 style OSD | LeonidaFPV | A third style next to analog and HD, with height, distance and speed added |
 | Compass and pilot marker | LeonidaFPV | The compass strip and the marker |
 | Saved spots | LeonidaFPV | In the menu, with names |
-| The look of the menu | LeonidaFPV | Eight tabs, our tracks and challenges in it, and a 3D radio from their radio model |
+| The original menu design | LeonidaFPV | Now with a look of our own. Eight tabs, our tracks and challenges in it, and a 3D radio from their radio model |
 | Phone app | LeonidaFPV | Opens our menu. Off by default, because it changes the phone while the game runs |
 | Second drone look | LeonidaFPV | An option next to our own models |
 
 Thanks also to Hammerill: this mod grew from [gtaiv-fpv](https://github.com/hammerill/gtaiv-fpv), and
-[libfpv](https://github.com/hammerill/libfpv) flies the drone.
+[libfpv](https://github.com/hammerill/libfpv) flies the drone. The lessons link to videos by
+[headmazta](https://www.youtube.com/@headmazta).
 
 [THIRD_PARTY.md](../THIRD_PARTY.md) lists every work and license.

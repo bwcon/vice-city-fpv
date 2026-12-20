@@ -36,6 +36,7 @@ Around look(const fpv_frame &f, float dt) {
     const float flat = std::hypot(a[0], a[1]);
     const float side[3] = {flat > 0.05f ? a[1] / flat : 1, flat > 0.05f ? -a[0] / flat : 0, 0};
     const float up[3] = {side[1] * a[2] - side[2] * a[1], side[2] * a[0] - side[0] * a[2], side[0] * a[1] - side[1] * a[0]};
+    const float reach = v[2] < -12 ? kWallDistance : 3;  // further in a dive: is it down a building?
     std::vector<std::vector<float>> points;
     uint32_t car = 0;
     float car_at[3] = {}, car_off = kMissDistance;
@@ -48,7 +49,7 @@ Around look(const fpv_frame &f, float dt) {
         const float d[3] = {side[0] * c + up[0] * s, side[1] * c + up[1] * s, side[2] * c + up[2] * s};
         fpv_raycast_hit_ex ex{};
         ex.struct_size = sizeof ex;
-        if (!world::raycast_moving(nullptr, f.position, d, 3.0f, &ex)) continue;
+        if (!world::raycast_moving(nullptr, f.position, d, reach, &ex)) continue;
         const fpv_raycast_hit &hit = ex.hit;
         seen_point(d, hit);
         if (world::kind_of(hit.object_id) == world::Kind::Vehicle && (ex.flags & FPV_RAYCAST_HIT_POSE) && hit.distance <= car_off)
@@ -77,6 +78,43 @@ Around look(const fpv_frame &f, float dt) {
     return out;
 }
 
+// What the drone slides on, `below` metres under it and with this normal, ends 45 cm beside it: there it goes 30 cm or more
+// down from where a slope would go on. A side with a wall or a kerb has no edge.
+bool on_edge(const fpv_frame &f, float below, const float normal[3]) {
+    constexpr float kBeside = 0.45f, kOver = 0.15f;
+    const float *v = f.velocity, flat = std::hypot(v[0], v[1]), down[3] = {0, 0, -1};
+    if (flat < 1 || normal[2] < 0.5f) return false;
+    for (const float way : {1.0f, -1.0f}) {
+        const float side[3] = {v[1] / flat * way, -v[0] / flat * way, 0}, over[3] = {f.position[0], f.position[1], f.position[2] + kOver};
+        fpv_raycast_hit hit{};
+        if (world::raycast(nullptr, over, side, kBeside, &hit)) continue;
+        const float from[3] = {over[0] + side[0] * kBeside, over[1] + side[1] * kBeside, over[2]};
+        const float slope = (normal[0] * side[0] + normal[1] * side[1]) / normal[2] * kBeside;  // so much lower it is there
+        const float reach = kOver + below + slope + 0.3f;
+        if (reach > 0 && !world::raycast(nullptr, from, down, reach, &hit)) return true;
+    }
+    return false;
+}
+
+// The drone stands on something high and narrow, or at its edge: within 45 cm to some side it goes down a metre or more.
+bool on_perch(const fpv_frame &f) {
+    constexpr float kBeside = 0.45f, kOver = 0.15f, kDrop = 1, down[3] = {0, 0, -1};
+    static float at[3] = {};  // asked again only after it moved
+    static bool last = false;
+    if (std::fabs(f.position[0] - at[0]) + std::fabs(f.position[1] - at[1]) + std::fabs(f.position[2] - at[2]) < 0.05f) return last;
+    std::copy(f.position, f.position + 3, at), last = false;
+    fpv_raycast_hit hit{};
+    const float below = world::raycast(nullptr, f.position, down, kSlideNear, &hit) ? hit.distance : 0.1f;
+    const float over[3] = {f.position[0], f.position[1], f.position[2] + kOver};
+    for (int i = 0; i < 8 && !last; ++i) {
+        const float side[3] = {std::cos(i * 0.785398f), std::sin(i * 0.785398f), 0};
+        if (world::raycast(nullptr, over, side, kBeside, &hit)) continue;  // a wall there
+        const float from[3] = {over[0] + side[0] * kBeside, over[1] + side[1] * kBeside, over[2]};
+        last = !world::raycast(nullptr, from, down, kOver + below + kDrop, &hit);
+    }
+    return last;
+}
+
 std::string commas(int n) {
     std::string s = std::to_string(n);
     for (int i = int(s.size()) - 3; i > 0; i -= 3) s.insert(size_t(i), ",");
@@ -91,12 +129,15 @@ constexpr Piece kBadge{"", 0, 0, 429, 360}, kCracked{"", 431, 0, 640, 258}, kBru
     kWord{"", 362, 561, 345, 157}, kPoints{"", 709, 561, 250, 145}, kBailed{"", 961, 561, 264, 120};
 constexpr Piece kTimes[10] = {{"", 1715, 0, 190, 197}, {"", 0, 362, 212, 197}, {"", 214, 362, 212, 197}, {"", 428, 362, 212, 197}, {"", 642, 362, 212, 197},
                               {"", 856, 362, 212, 197}, {"", 1070, 362, 208, 197}, {"", 1280, 362, 215, 197}, {"", 1497, 362, 215, 197}, {"", 1714, 362, 257, 197}};
-constexpr Piece kTags[TrickCount] = {{}, {"", 1227, 561, 177, 96}, {"", 1719, 561, 162, 96}, {"", 1719, 561, 162, 96}, {"", 0, 749, 230, 96},
-                                     {"", 232, 749, 187, 96}, {"", 421, 749, 152, 96}, {"", 575, 749, 152, 96}, {"", 729, 749, 147, 96},
-                                     {"", 878, 749, 175, 96}, {"", 1055, 749, 154, 96}, {"", 0, 847, 175, 96}, {"", 177, 847, 166, 96},
-                                     {"", 701, 847, 213, 96}, {"", 916, 847, 166, 96}, {"", 1084, 847, 216, 96}, {"", 1302, 847, 210, 96}};
-constexpr Piece kFrontFlip{"", 345, 847, 188, 96}, kBackFlip{"", 535, 847, 164, 96};  // tools/make_badges.py
-constexpr Piece kDoubleRoll{"", 1406, 561, 160, 96}, kTripleRoll{"", 1568, 561, 149, 96};
+constexpr Piece kTags[TrickCount] = {  // written by tools/make_badges.py
+    {}, {"", 0, 749, 193, 96}, {"", 195, 749, 188, 96}, {"", 385, 749, 164, 96}, {"", 551, 749, 259, 96},
+    {"", 812, 749, 250, 96}, {"", 1064, 749, 202, 96}, {"", 1268, 749, 202, 96}, {"", 1472, 749, 191, 96}, {"", 1665, 749, 199, 96},
+    {"", 1866, 749, 169, 96}, {"", 0, 847, 175, 96}, {"", 177, 847, 166, 96}, {"", 345, 847, 213, 96}, {"", 560, 847, 166, 96},
+    {"", 728, 847, 216, 96}, {"", 946, 847, 210, 96}, {"", 1158, 847, 151, 96}, {"", 1311, 847, 276, 96}, {"", 1589, 847, 166, 96},
+    {"", 1757, 847, 265, 96}, {"", 0, 945, 219, 96}, {"", 221, 945, 167, 96}, {"", 390, 945, 240, 96}, {"", 632, 945, 220, 96},
+    {"", 854, 945, 211, 96}, {"", 1067, 945, 339, 96}, {"", 1408, 945, 226, 96}, {"", 1636, 945, 305, 96}, {"", 0, 1043, 198, 96},
+    {"", 200, 1043, 195, 96}, {"", 397, 1043, 175, 96}, {"", 574, 1043, 167, 96}, {"", 743, 1043, 207, 96}, {"", 952, 1043, 233, 96},
+};
 
 ImU32 white(float a) { return IM_COL32(255, 255, 255, int(255 * std::clamp(a, 0.0f, 1.0f))); }
 
@@ -124,40 +165,66 @@ struct Wheel {
 
 }  // namespace
 
-void tick(const fpv_frame &f, float dt, bool counting) {
-    if (f.flags & FPV_DRONE_PAUSED) return;  // the same frame again and again, with its spin
-    const bool wanted = counting;             // also with the display off: a challenge needs them
+Pose pose_of(const fpv_frame &f) {
     Pose p{};
     p.armed = f.flags & FPV_DRONE_ARMED, p.on_ground = f.flags & FPV_DRONE_ON_GROUND, p.crashed = f.flags & FPV_DRONE_CRASHED;
-    // a touch in a tight gap is no crash
-    for (uint32_t i = 0; i < std::min<uint32_t>(f.impact_count, FPV_MAX_IMPACTS); ++i) p.hit |= f.impacts[i].speed > 3;
+    // a touch in a tight gap is no crash, and the belly on a wall or a ceiling can be a trick
+    float ahead[3], up[3];
+    axis(f.rotation, 1, ahead), axis(f.rotation, 2, up);
+    for (uint32_t i = 0; i < std::min<uint32_t>(f.impact_count, FPV_MAX_IMPACTS); ++i) {
+        const fpv_impact &m = f.impacts[i];
+        const int tap = world::kind_of(m.object_id) == world::Kind::Ped ? None : tap_of(m.normal, m.speed, up);
+        if (tap) p.tap = tap;
+        else p.hit |= m.speed > 3;
+    }
+    const float *const look = f.camera.forward;
+    const auto along = [&](const float a[3]) { return look[0] * a[0] + look[1] * a[1] + look[2] * a[2]; };
+    p.uptilt = std::clamp(std::atan2(along(up), along(ahead)) * 57.29578f, 0.0f, 70.0f);
     std::copy(f.rotation, f.rotation + 4, p.rotation);
     std::copy(f.angular_velocity, f.angular_velocity + 3, p.spin);
     std::copy(f.velocity, f.velocity + 3, p.velocity);
     std::copy(f.position, f.position + 3, p.position);
     p.altitude = f.altitude < 0 ? 100 : f.altitude;  // nothing below: high up
+    p.throttle = f.channels[2];
+    return p;
+}
+
+void tick(const fpv_frame &f, float dt, bool counting) {
+    if (f.flags & FPV_DRONE_PAUSED) return;  // the same frame again and again, with its spin
+    const bool wanted = counting;             // also with the display off: a challenge needs them
+    Pose p = pose_of(f);
     const Around about = wanted && p.armed && !p.on_ground ? look(f, dt) : Around{};
     const float speed = std::sqrt(f.velocity[0] * f.velocity[0] + f.velocity[1] * f.velocity[1] + f.velocity[2] * f.velocity[2]);
     // ponytail: p.grass stays false, so Lawn Mower never counts. _GET_GROUND_Z_AND_MATERIAL_FOR_3D_COORD (0x004F7197441A49C1)
     // faults with the arguments we guessed; it needs its real ones first.
     // what it slides on or under, while it could be a slide
-    p.throttle = f.channels[2], p.surface = -1;
     if (wanted && !p.crashed && (!p.armed || p.throttle < kSlideThrottle) && speed >= kSlideEnd)
         for (const float way : {-1.0f, 1.0f}) {
             const float d[3] = {0, 0, way};
             fpv_raycast_hit hit{};
-            if (world::raycast(nullptr, f.position, d, kSlideNear, &hit)) p.surface = p.surface < 0 ? hit.distance : std::min(p.surface, hit.distance);
+            const bool seen = world::raycast(nullptr, f.position, d, kSlideNear, &hit);
+            if (seen) p.surface = p.surface < 0 ? hit.distance : std::min(p.surface, hit.distance);
+            if (way < 0 && (seen || p.on_ground)) {
+                const float flat[3] = {0, 0, 1};
+                p.edge = on_edge(f, seen ? hit.distance : 0.1f, seen ? hit.normal : flat);
+            }
         }
+    p.perch = wanted && p.on_ground && !p.crashed && speed < 2 && on_perch(f);
     int best = 0;
     {
         std::lock_guard<std::mutex> lock(g_mutex);
         if (!g_best_read) g_best_read = true, g_tracker.combo.best = GetPrivateProfileIntA("Freestyle", "HighScore", 0, ini().c_str());
-        if (!wanted) return g_tracker.drop();
+        if (!wanted) return g_tracker.drop(), g_tracker.combo.tick(dt);  // what was banked last still fades out
         const int before = g_tracker.combo.best;
         const size_t had = g_tracker.landed.size();
         g_tracker.step(dt, p, about);
         g_ticked = std::chrono::steady_clock::now();
-        for (size_t i = had; i < g_tracker.landed.size(); ++i) fpvlog::write("trick: %s", name(g_tracker.landed[i].trick));
+        for (size_t i = had; i < g_tracker.landed.size(); ++i) {
+            const int t = g_tracker.landed[i].trick;
+            const Tracker::Spiral &s = g_tracker.spiral;
+            if (t == Roll || t == SnapRoll || t == BarrelRoll) fpvlog::write("trick: %s (to the side %.1f m/s, back to %.1f, throttle cut %.2f s)", name(t), s.most, std::fabs(s.side), s.cut);
+            else fpvlog::write("trick: %s", name(t));
+        }
         if (g_tracker.combo.best > before) best = g_tracker.combo.best;
     }
     if (best) WritePrivateProfileStringA("Freestyle", "HighScore", std::to_string(best).c_str(), ini().c_str());
@@ -196,12 +263,8 @@ int score() {
 
 float tag(ImDrawList *dl, render::api_runtime *runtime, int trick, int count, float x, float y, float h, float alpha) {
     if (trick <= 0 || trick >= TrickCount) return 0;
-    Piece p = kTags[trick];
-    std::string more = count > 1 ? "x" + std::to_string(count) : "";
-    if (trick == Roll && count == 2) p = kDoubleRoll, more.clear();
-    if (trick == Roll && count == 3) p = kTripleRoll, more.clear();
-    if (trick == FrontFlip) p = kFrontFlip;
-    if (trick == BackFlip) p = kBackFlip;
+    const Piece p = kTags[trick];
+    const std::string more = count > 1 ? "x" + std::to_string(count) : "";
     float w = p.w * h / 96;
     if (!p.w || !ui::picture(dl, runtime, "combo", p.x, p.y, p.w, p.h, x, y - h / 2, w, h, white(alpha))) {  // no picture: a tag like the others
         std::string text = name(trick);
@@ -214,7 +277,7 @@ float tag(ImDrawList *dl, render::api_runtime *runtime, int trick, int count, fl
         };
         const int a = int(255 * alpha);
         slab(h * 0.05f, IM_COL32(14, 8, 18, a));
-        slab(0, trick == KnifeEdge ? IM_COL32(240, 45, 130, a) : IM_COL32(255, 160, 60, a));
+        slab(0, level(trick) == 2 ? IM_COL32(240, 45, 130, a) : level(trick) == 1 ? IM_COL32(246, 184, 34, a) : IM_COL32(52, 176, 84, a));
         ui::text(dl, runtime, ui::ExtraBoldItalic, x + w / 2, y - size * 0.55f, size, 0.5f, white(alpha), text.c_str(), 1);
     }
     if (!more.empty()) ui::text(dl, runtime, ui::ExtraBoldItalic, x + w + h * 0.08f, y - h * 0.3f, h * 0.6f, 0, white(alpha), more.c_str(), 1), w += h * 0.14f + ui::width(ui::ExtraBoldItalic, h * 0.6f, more.c_str());

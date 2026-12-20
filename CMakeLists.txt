@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
-project(vice_city_fpv VERSION 1.0.0 LANGUAGES CXX)
+project(vice_city_fpv VERSION 1.1.0 LANGUAGES CXX)
+add_compile_definitions(VICECITYFPV_NUMBER="${PROJECT_VERSION}")  # for the forms on GitHub
 
 # Build in an MSYS2 MINGW64 shell (x86_64 MinGW-w64):
 #   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -65,6 +66,7 @@ add_library(vicecity_fpv_core SHARED
   src/render.cpp
   src/tab.cpp
   src/trackmenu.cpp
+  src/trainer.cpp
   src/tricks.cpp
   src/hud.cpp
   src/ui.cpp
@@ -146,7 +148,8 @@ add_custom_target(package
   COMMAND ${CMAKE_COMMAND} -E copy_if_different ${UI_PICTURES} "${INSTALL_TREE}/mods/ViceCityFPV/ui/"
   COMMAND ${CMAKE_COMMAND} -E make_directory "${INSTALL_TREE}/mods/ViceCityFPV/licenses"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/assets/ui/fonts/Saira-OFL.txt"
-          "${CMAKE_SOURCE_DIR}/assets/ui/fonts/OpenSans-OFL.txt" "${INSTALL_TREE}/mods/ViceCityFPV/licenses/"
+          "${CMAKE_SOURCE_DIR}/assets/ui/fonts/OpenSans-OFL.txt" "${CMAKE_SOURCE_DIR}/assets/ui/fonts/Goldman-OFL.txt"
+          "${CMAKE_SOURCE_DIR}/assets/ui/fonts/ChakraPetch-OFL.txt" "${INSTALL_TREE}/mods/ViceCityFPV/licenses/"
   # the tracks from players
   COMMAND ${CMAKE_COMMAND} -E rm -rf "${INSTALL_TREE}/mods/ViceCityFPV/tracks"
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/tracks" "${INSTALL_TREE}/mods/ViceCityFPV/tracks"
@@ -155,6 +158,9 @@ add_custom_target(package
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/drones" "${INSTALL_TREE}/mods/ViceCityFPV/drones"
   COMMAND ${CMAKE_COMMAND} -E rm -rf "${INSTALL_TREE}/mods/ViceCityFPV/spots"
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/spots" "${INSTALL_TREE}/mods/ViceCityFPV/spots"
+  # the lessons of the trick trainer
+  COMMAND ${CMAKE_COMMAND} -E rm -rf "${INSTALL_TREE}/mods/ViceCityFPV/tricks"
+  COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/tricks" "${INSTALL_TREE}/mods/ViceCityFPV/tricks"
   # the player's guide and every licence that the binaries need
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/README.md" "${CMAKE_SOURCE_DIR}/CHANGELOG.md"
           "${CMAKE_SOURCE_DIR}/THIRD_PARTY.md" "${CMAKE_SOURCE_DIR}/LICENSE" "${INSTALL_TREE}/mods/ViceCityFPV/"
@@ -213,9 +219,21 @@ target_link_options(tricks_check PRIVATE -static)
 target_compile_definitions(tricks_check PRIVATE _GLIBCXX_ASSERTIONS)  # an empty list stops the test
 add_test(NAME tricks_check COMMAND tricks_check)
 
+# The trick trainer: the files of tricks, and tries flown through the judge.
+add_executable(lesson_check tests/lesson_check.cpp)
+target_link_options(lesson_check PRIVATE -static)
+target_compile_definitions(lesson_check PRIVATE _GLIBCXX_ASSERTIONS TRICKS_DIR="${CMAKE_SOURCE_DIR}/tricks")
+add_test(NAME lesson_check COMMAND lesson_check)
+add_executable(trainer_check tests/trainer_check.cpp)
+target_compile_definitions(trainer_check PRIVATE VICEHOOK_BUILDING LIBFPV_STATIC TRICKS_DIR="${CMAKE_SOURCE_DIR}/tricks")
+target_include_directories(trainer_check PRIVATE src "${LIBFPV_DIR}/include")
+target_include_directories(trainer_check SYSTEM PRIVATE third_party/vicehook/inc third_party/reshade/include third_party/reshade/imgui)
+target_link_options(trainer_check PRIVATE -static)
+add_test(NAME trainer_check COMMAND trainer_check)
+
 # The main menu: keys in, the state and the letters out. It takes menu.cpp in.
 add_executable(mainmenu_check tests/mainmenu_check.cpp)
-target_compile_definitions(mainmenu_check PRIVATE LIBFPV_STATIC FPVLOG_APPEND VICECITYFPV_VERSION="TEST")
+target_compile_definitions(mainmenu_check PRIVATE LIBFPV_STATIC FPVLOG_APPEND VICECITYFPV_VERSION="TEST" TRICKS_DIR="${CMAKE_SOURCE_DIR}/tricks")
 target_include_directories(mainmenu_check PRIVATE src "${LIBFPV_DIR}/include")
 target_include_directories(mainmenu_check SYSTEM PRIVATE third_party/vicehook/inc third_party/reshade/include third_party/reshade/imgui)
 target_link_options(mainmenu_check PRIVATE -static)

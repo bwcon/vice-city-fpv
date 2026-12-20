@@ -1,11 +1,12 @@
 // The menu in two halves: the script fiber makes a list of rows from the mod's state and runs what a key does to them;
-// the render thread draws a copy of that list. The look is from LeonidaFPV by DeraFPV (GPL-3.0), see menu.h.
+// the render thread draws a copy of that list, in the look of look.h. The first design was LeonidaFPV's, by DeraFPV (GPL-3.0).
 #include "menu.h"
 
 #include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <functional>
 #include <mutex>
 #include <string>
@@ -19,6 +20,7 @@
 #include "led_color.h"
 #include "lens.h"
 #include "log.h"
+#include "look.h"
 #include "models.h"
 #include "nav.h"
 #include "online.h"
@@ -29,6 +31,7 @@
 #include "toast.h"
 #include "track.h"
 #include "trackmenu.h"
+#include "trainer.h"
 #include "ui.h"
 #include "wind.h"
 
@@ -75,22 +78,22 @@ constexpr uint32_t kBlocked[] = {
     joaat("INPUT_SELECT_NEXT_WEAPON"), joaat("INPUT_SELECT_PREV_WEAPON"), joaat("INPUT_WEAPON_WHEEL_NEXT"),
     joaat("INPUT_WEAPON_WHEEL_PREV"), joaat("INPUT_VEH_AIM"), joaat("INPUT_VEH_ATTACK"), joaat("INPUT_VEH_ATTACK2"),
     joaat("INPUT_VEH_LOOK_BEHIND"), joaat("INPUT_VEH_MOUSE_CONTROL_OVERRIDE"),
+    joaat("INPUT_COVER"), joaat("INPUT_FRONTEND_LB"), joaat("INPUT_FRONTEND_RB"),
 };
 
 // ---- What both halves know
 
-constexpr unsigned kPink = 0xFF3D8B, kOrange = 0xFF8A3D, kTeal = 0x4FD1C5, kGlass = 0x1C161E, kRowGlass = 0x141016, kWhite = 0xFFFFFF, kCyan = 0x38D9F5;
-
 enum Tab { Fly, Realism, Drone, Osd, Tracks, Freestyle, Radio, About, TabCount };
-const char *const kTabs[TabCount] = {"FLY", "REALISM", "DRONE", "OSD", "TRACKS", "FREESTYLE", "RADIO", "ABOUT"};
-enum Page { Main, Presets, Spots, Spot, Name, Keys, Setup, Players, TrackList, TrackPage, PageCount };
-constexpr int kRows = 8;  // at once on the screen
+const char *const kTabs[TabCount] = {"Fly", "Realism", "Drone", "OSD", "Tracks", "Freestyle", "Radio", "About"};
+enum Page { Main, Presets, Spots, Spot, Name, Keys, Setup, Players, TrackList, TrackPage, Lessons, LessonPage, PageCount };
+constexpr int kRows = 9;  // at once on the screen; under a heading one less
 
 struct Row {
     enum Kind { Action, Opens, Toggle, Choice, Slider } kind = Action;
     std::string label, value;
     float at = 0;       // a switch: 0 or 1; a slider: 0 to 1
     std::string about;  // the sentence at the bottom
+    std::string what;   // a small second line under the label, for a credit
 };
 struct Line {
     std::string label, value;
@@ -128,7 +131,7 @@ struct Press {
     bool held;
     char c = 0;
 };
-constexpr DWORD kResumeMs = 2000, kQuietMs = 600, kNoteMs = 5000;
+constexpr DWORD kResumeMs = 2000, kQuietMs = 600, kAfterMs = 300, kNoteMs = 5000;
 
 bool g_open = false, g_launch = false;
 bool g_again = false;  // after this landing, start again
@@ -144,6 +147,7 @@ bool g_after_recording = false;  // the name is for a track that was just record
 std::vector<nav::Spot> g_spots;
 std::vector<nav::Spot> g_players;  // spots from players
 size_t g_spot = 0;
+std::string g_lesson;  // the one of the page LessonPage
 bool g_ask_delete = false;
 int g_capture = -1;  // the action that waits for its new key
 fpv_radio_setup g_setup{};  // while the page Setup is open
@@ -205,29 +209,33 @@ struct Pad {
     SHORT lx, ly, rx, ry;
 };
 
-// LB + right stick click opens and closes. Not in flight and not in the radio setup: a radio can look like a pad, and
-// its switches would press buttons.
-void read_pad() {
-    static const auto state = reinterpret_cast<BOOL (*)(Pad *)>(reinterpret_cast<void *>(GetProcAddress(GetModuleHandleW(L"ViceHook.dll"), "getPadState")));
-    static const struct { unsigned bit; Key key; } kMap[] = {{0x0001, Up}, {0x0002, Down}, {0x0004, Left}, {0x0008, Right}, {0x1000, Ok}, {0x2000, Back}, {0x0200, TabRight}};
-    constexpr unsigned kOpen = 0x0100 | 0x0080;
+// The buttons that are down now; ~0: not for us, and what is down then was not pressed for us. LB + right stick click opens
+// and closes. LB and RB change the tab when they go up, and only if no other button was down with them: they are also in the
+// combinations that open other mods' menus. For the same reason the D-pad does nothing while one of them is down.
+void pad_buttons(unsigned now) {
+    static const struct { unsigned bit; Key key; } kMap[] = {{0x0001, Up}, {0x0002, Down}, {0x0004, Left}, {0x0008, Right}, {0x1000, Ok}, {0x2000, Back}};
+    constexpr unsigned kLeft = 0x0100, kRight = 0x0200, kTabKeys = kLeft | kRight, kOpen = kLeft | 0x0080, kDpad = 0x000F;
     static unsigned before = 0;
-    static bool toggled = false;
-    Pad p{};
-    if (!state || drone::active() || (g_open && g_page == Setup) || !state(&p)) {
-        before = ~0u;  // what is down now was not pressed for us
-        return;
-    }
-    const unsigned now = p.buttons, down = now & ~before, up = before == ~0u ? 0 : before & ~now;
+    static bool alone = false;
+    if (now == ~0u) return alone = false, void(before = now);
+    const unsigned down = now & ~before, up = before == ~0u ? 0 : before & ~now;
     before = now;
     if (down) g_pad = true;
-    if ((now & kOpen) == kOpen && (down & kOpen)) toggled = true, key_down(Toggle);
-    if (!toggled && (up & 0x0100)) key_down(TabLeft);  // when it goes up: LB + stick is no tab
-    if (!(now & kOpen)) toggled = false;
+    if (down & kTabKeys) alone = true;
+    if ((now & kTabKeys) && (now & (now - 1))) alone = false;  // two buttons or more
+    if ((now & kOpen) == kOpen && (down & kOpen)) key_down(Toggle);
+    if (alone && (up & kTabKeys)) alone = false, key_down(up & kLeft ? TabLeft : TabRight);
     for (const auto &m : kMap) {
-        if (down & m.bit) key_down(g_page == Name && m.key == Back ? Escape : m.key);
+        if ((down & m.bit) && !((m.bit & kDpad) && (now & kTabKeys))) key_down(g_page == Name && m.key == Back ? Escape : m.key);
         if ((up & m.bit) && m.key == g_held) g_held = None;
     }
+}
+
+// Not in flight and not in the radio setup: a radio can look like a pad, and its switches would press buttons.
+void read_pad() {
+    static const auto state = reinterpret_cast<BOOL (*)(Pad *)>(reinterpret_cast<void *>(GetProcAddress(GetModuleHandleW(L"ViceHook.dll"), "getPadState")));
+    Pad p{};
+    pad_buttons(!state || drone::active() || (g_open && g_page == Setup) || !state(&p) ? ~0u : p.buttons);
 }
 
 void repeat_key() {
@@ -499,10 +507,82 @@ void track_rows(std::vector<Item> &r) {
 }
 
 void freestyle_rows(std::vector<Item> &r) {
+    const std::vector<trainer::Info> lessons = trainer::lessons();
+    const int done = int(std::count_if(lessons.begin(), lessons.end(), [](const trainer::Info &l) { return l.done; }));
+    r.push_back(opens("Learn tricks", std::to_string(done) + " of " + std::to_string(lessons.size()) + " done", "Pick a trick and fly it. After each try the mod tells you what to change.", [] { trainer::lessons(true), go(Lessons); }));
     r.push_back(opens("My challenges", "", "Fly, name and share the challenges that you recorded.", [] { open_tracks(2); }));
     r.push_back(opens("Challenges from players", "", "Do the tricks that other players set, and beat their score.", [] { open_tracks(3); }));
     r.push_back(record_row(true));
     r.push_back(tricks_row());
+}
+
+void lessons_rows(std::vector<Item> &r) {
+    const std::string now = trainer::current();
+    for (const trainer::Info &l : trainer::lessons())
+        r.push_back(opens(l.lesson.name, l.lesson.name == now ? "Running" : l.done ? "Done" : lesson::level_name(l.lesson.level), std::string(lesson::level_name(l.lesson.level)) + ". Three clean tries in a row finish a lesson.",
+                          [name = l.lesson.name] { g_lesson = name, go(LessonPage); }));
+    if (r.empty()) r.push_back(action("No lessons found", "", "The folder tricks is missing in mods\\ViceCityFPV. Install the mod again.", [] {}));
+}
+
+const trainer::Info *lesson_of(const std::vector<trainer::Info> &all) {
+    const auto i = std::find_if(all.begin(), all.end(), [](const trainer::Info &l) { return l.lesson.name == g_lesson; });
+    return i == all.end() ? nullptr : &*i;
+}
+
+// The place to train: a spot with this name, the player's own one before one that comes with the mod.
+constexpr char kTrainingPlace[] = "Training place";
+bool training_place(nav::Spot &to) {
+    for (const std::vector<nav::Spot> &all : {nav::spots(), nav::player_spots(kTrainingPlace)})
+        for (const nav::Spot &s : all)
+            if (_stricmp(s.name.c_str(), kTrainingPlace) == 0) return to = s, true;
+    return false;
+}
+
+void lesson_page_rows(std::vector<Item> &r) {
+    const std::vector<trainer::Info> all = trainer::lessons();
+    const trainer::Info *const l = lesson_of(all);
+    if (!l) return;
+    if (trainer::current() == g_lesson) {
+        r.push_back(action("End the lesson", "", "Back to free flight, with combos and challenges.", [] { trainer::stop(), note("The lesson is over."); }));
+    } else {
+        r.push_back(action("Start the lesson", "", "Fly the trick as often as you like. Combos, races and challenges are off until you end the lesson.", [] {
+            const bool flying = drone::active();
+            if (const std::string why = trackmenu::why_no_race(); !why.empty()) return note(why);
+            if (const std::string why = trainer::start(g_lesson); !why.empty()) return note(why);
+            close(flying);
+            g_launch = !flying;
+        }));
+    }
+    if (!l->lesson.video.empty())
+        r.push_back(action("Watch the video", l->lesson.video_by, "Opens YouTube in your browser" + (l->lesson.video_by.empty() ? std::string(".") : ". The video is by " + l->lesson.video_by + "."), [url = l->lesson.video] {
+            race::open_url(url);
+            note("The video opens in your browser.");
+        }));
+    r.push_back(action("Go to the training place", "", "Takes you to the spot with the name \"Training place\". Save one in an open area.", [] {
+        nav::Spot s;
+        if (!training_place(s)) return note("There is none yet. Save a spot with the name \"Training place\" in an open area.");
+        if (drone::active()) return note("Land the drone first.");
+        nav::go_to(s);
+        close(false);
+    }));
+}
+
+void lesson_pane(Pane &p) {
+    const std::vector<trainer::Info> all = trainer::lessons();
+    const int at = g_sel[Lessons];
+    const trainer::Info *const l = g_page == LessonPage ? lesson_of(all) : at >= 0 && at < int(all.size()) ? &all[at] : nullptr;
+    if (!l) return;
+    p.title = l->lesson.name;
+    p.sub = std::string(lesson::level_name(l->lesson.level)) + (l->done ? ", done" : "") + (l->lesson.author.empty() ? "" : ", by " + l->lesson.author);
+    p.text = l->lesson.about;
+    if (l->lesson.height > 0) p.lines.push_back({"Start at", lesson::number(l->lesson.height) + " m or higher"});
+    int n = 0;
+    for (const lesson::Row &row : lesson::rows(l->lesson)) p.lines.push_back({std::to_string(++n), row.label});
+    const size_t most = (482 - 30 * (p.text.size() / 46 + 1)) / 40;  // what fits over the text: 6 over the longest
+    if (p.lines.size() > most) {
+        const size_t more = p.lines.size() - most + 1;
+        p.lines.resize(most - 1), p.lines.push_back({"", "and " + std::to_string(more) + " more"});
+    }
 }
 
 void radio_rows(std::vector<Item> &r) {
@@ -511,17 +591,22 @@ void radio_rows(std::vector<Item> &r) {
 }
 
 void about_rows(std::vector<Item> &r) {
-    static const struct { const char *name, *by, *about; } kCredits[] = {
-        {"LeonidaFPV", "DeraFPV", "The look of this menu, the tricks, the O4 style OSD, the saved spots and the phone app."},
-        {"LarpFPV", "Printathan", "How people notice the drone, and how it gets into the game."},
-        {"Noclip FPV Drone", "NoclipFPV", "NoclipFPV: inspired me to port my mod to this game."},
-        {"libfpv", "Hammerill", "Flies the drone and reads your radio."},
-        {"SimITL", "AJ92", "The physics: motors, props, battery and air."},
-        {"Betaflight", "Its team", "The real flight controller firmware. It runs in this mod."},
-        {"ViceHook", "Ethan Aldrich", "Lets this mod talk to the game."},
-        {"vicerpf", "Ethan Aldrich", "Reads the game files that our drone models need."},
+    // what it is for, short, on the row; the whole sentence at the bottom. Ben's order: Noclip FPV Drone first, the other FPV
+    // projects as their work came in, Hammerill's last of them, then the tools
+    static const struct { const char *name, *by, *what, *about; } kCredits[] = {
+        {"Noclip FPV Drone", "NoclipFPV", "The idea, and how to check for collisions", "NoclipFPV: inspired me to port my mod to this game."},
+        {"LarpFPV", "Printathan", "How people notice the drone, and models in the game", "How people notice the drone, and how it gets into the game."},
+        {"LeonidaFPV", "DeraFPV", "Original menu design, tricks, O4 style OSD, saved spots, phone app", "The original design of this menu, the tricks, the O4 style OSD, the saved spots and the phone app."},
+        {"Lesson videos", "headmazta", "The tutorials behind \"Watch the video\"", "Learn tricks opens these videos on YouTube. The texts of the lessons are our own."},
+        {"gtaiv-fpv", "Hammerill", "The base of this mod", "The FPV mod for an older game that this one grew from."},
+        {"libfpv", "Hammerill", "Flies the drone, reads your radio", "Flies the drone and reads your radio."},
+        // the tools
+        {"SimITL", "AJ92", "The physics of the drone", "The physics: motors, props, battery and air."},
+        {"Betaflight", "Its team", "The flight controller firmware", "The real flight controller firmware. It runs in this mod."},
+        {"ViceHook", "Ethan Aldrich", "Runs the mod in the game", "Lets this mod talk to the game."},
+        {"vicerpf", "Ethan Aldrich", "Makes the drone models from your game files", "Reads the game files that our drone models need."},
     };
-    for (const auto &c : kCredits) r.push_back(action(c.name, c.by, c.about, [] {}));
+    for (const auto &c : kCredits) r.push_back(action(c.name, c.by, c.about, [] {})), r.back().what = c.what;
 }
 
 void preset_rows(std::vector<Item> &r) {
@@ -707,6 +792,8 @@ std::vector<Item> items() {
         case Setup: setup_rows(r); break;
         case TrackList: track_list_rows(r); break;
         case TrackPage: track_page_rows(r); break;
+        case Lessons: lessons_rows(r); break;
+        case LessonPage: lesson_page_rows(r); break;
     }
     return r;
 }
@@ -742,9 +829,9 @@ void go_back(bool all_the_way) {
     }
     if (g_ask_delete) return void(g_ask_delete = false);
     const int from = g_page;
-    if (from == TrackPage) return void(g_page = TrackList);  // at the same row
+    if (from == TrackPage || from == LessonPage) return void(g_page = from == TrackPage ? TrackList : Lessons);  // at the same row
     go(from == Spot || from == Players ? Spots : Main);
-    g_sel[g_page] = from == Players ? int(g_spots.size()) + 1 : from == Spot ? int(g_spot) + 1 : from == Spots ? int(items().size()) - 1 : from == Keys ? 1 : from == TrackList ? int(g_list.from_players()) : 0;  // the row that opened it
+    g_sel[g_page] = from == Players ? int(g_spots.size()) + 1 : from == Spot ? int(g_spot) + 1 : from == Spots ? int(items().size()) - 1 : from == Keys ? 1 : from == TrackList ? int(g_list.from_players()) + int(g_list.freestyle()) : 0;  // the row that opened it
 }
 
 void on_press(const Press &p) {
@@ -779,7 +866,7 @@ void on_press(const Press &p) {
     const int n = int(list.size()), first = g_page == Main ? -1 : 0;  // -1: the tabs
     if (n == 0) return;
     sel = std::min(sel, n - 1);
-    const int step = k == Up ? -1 : k == Down ? 1 : k == PageUp ? -kRows : k == PageDown ? kRows : 0;
+    const int step = k == Up ? -1 : k == Down ? 1 : k == PageUp ? 1 - kRows : k == PageDown ? kRows - 1 : 0;
     if (step) {
         g_ask_delete = false;
         const int to = sel + step;
@@ -841,12 +928,10 @@ void poll_setup() {
 
 // ---- The script's half: the copy for the render thread
 
-constexpr unsigned kGreen = 0x3DDC84, kAmber = 0xFFB020;
-
 Line radio_line(const drone::Status &s) {
-    if (s.needs_setup) return {"Radio", "Needs setup", kAmber};
-    if (s.lost) return {"Radio", "Not connected", kAmber};
-    return {"Radio", s.keyboard ? "Keyboard" : s.device, s.keyboard ? 0 : kGreen};
+    if (s.needs_setup) return {"Radio", "Needs setup", look::kAmber};
+    if (s.lost) return {"Radio", "Not connected", look::kAmber};
+    return {"Radio", s.keyboard ? "Keyboard" : s.device, s.keyboard ? 0 : look::kGreen};
 }
 
 std::string how_to_race() {
@@ -1021,7 +1106,7 @@ void publish() {
     v.sel = sel < 0 ? -1 : sel - top, v.top = top, v.count = n;
     for (int i = top; i < std::min(n, top + shown); ++i) v.rows.push_back(list[i]);
     v.about = sel < 0 ? "Left and right change the tab." : sel < n ? list[sel].about : "";
-    v.foot = std::string("VICE CITY FPV // ") + (drone::active() ? "THE DRONE WAITS FOR YOU" : VICECITYFPV_VERSION);
+    v.foot = std::string("DRONE MOD  \xC2\xB7  ") + (drone::active() ? "THE DRONE WAITS FOR YOU" : VICECITYFPV_VERSION);
     Pane &p = v.pane;
     switch (g_page) {
         case Main: main_pane(p, drone::preset()); break;
@@ -1035,6 +1120,11 @@ void publish() {
             break;
         case TrackPage:
             if (const race::TrackRow *t = g_list.find(g_file)) v.heading = t->name, track_pane(p, *t);
+            break;
+        case Lessons:
+        case LessonPage:
+            v.heading = g_page == Lessons ? "Learn tricks" : g_lesson;
+            lesson_pane(p);
             break;
         case Spots:
         case Spot:
@@ -1071,84 +1161,28 @@ void publish() {
     }
     if (GetTickCount64() < g_note_until) v.about = g_note, v.warn = true;
     const char *const ok = g_pad ? "A" : "ENTER", *const no = g_pad ? "B" : "ESC";
-    if (g_page == Name) v.hints = {{ok, g_edit_what == Edit::Search ? "SEARCH" : "SAVE"}, {no, "CANCEL"}};
-    else if (g_capture >= 0) v.hints = {{no, "CANCEL"}};
-    else if (g_page == Main) v.hints = {{ok, "SELECT"}, {"< >", "CHANGE"}, {g_pad ? "LB RB" : "Q E", "TABS"}, {no, "CLOSE"}};
-    else if (g_page == Setup) v.hints = {{ok, "SELECT"}, {"BACKSPACE", "BACK"}, {no, "STOP"}};
-    else v.hints = {{ok, "SELECT"}, {no, "BACK"}};
+    if (g_page == Name) v.hints = {{ok, g_edit_what == Edit::Search ? "Search" : "Save"}, {no, "Cancel"}};
+    else if (g_capture >= 0) v.hints = {{no, "Cancel"}};
+    else if (g_page == Main) v.hints = {{ok, "Select"}, {"< >", "Change"}, {g_pad ? "LB RB" : "Q E", "Tabs"}, {no, "Close"}};
+    else if (g_page == Setup) v.hints = {{ok, "Select"}, {"BACKSPACE", "Back"}, {no, "Stop"}};
+    else v.hints = {{ok, "Select"}, {no, "Back"}};
+    if (!g_pad && g_page != Name && g_page != Setup && g_capture < 0) v.hints.insert(v.hints.end() - 1, {"BACKSPACE", ""});  // it does the same as Esc
     std::lock_guard<std::mutex> lock(g_mutex);
     g_view = std::move(v);
 }
 
-// ---- The render thread's half
+// ---- The render thread's half. The look is in look.h; the numbers are places on a page of 1920 x 1080 points.
 
-// Places on a screen of 1920 x 1080.
-constexpr float kX = 240, kY = 128, kW = 1440, kPanelY = kY + 174, kPanelH = 620;
-constexpr float kLeft = kX + 52, kLeftW = 580, kPaneX = kX + 729, kPaneW = 655;
-constexpr float kRowH = 52, kRowStep = 58;
+constexpr float kTabX = 150, kTabW = 210, kTabH = 56, kTabStep = 68;
+constexpr float kTop = 232, kHigh = 640;                  // both windows
+constexpr float kLeft = 372, kLeftW = 590, kRight = 974, kRightW = 690;
+constexpr float kRowX = kLeft + 26, kRowW = kLeftW - 52, kTextW = kRowW - 24;
+constexpr float kPaneX = kRight + 36, kPaneW = kRightW - 80, kPaneTop = kTop + 124, kPaneEnd = kTop + kHigh - 18;
+constexpr float kHelpSize = 22, kHelpSmall = 20, kPaneText = 22, kPaneStep = 30;
+constexpr float kWhatSize = 20;  // the second line of a credit
+constexpr const char *kTitle = "VICE CITY FPV";
 
-struct Brush {
-    ImDrawList *dl;
-    render::api_runtime *runtime;
-    float s, ox, oy, alpha;
-
-    ImVec2 at(float x, float y) const { return ImVec2(ox + x * s, oy + y * s); }
-    ImU32 ink(unsigned rgb, float a = 1) const { return IM_COL32(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255, int(std::clamp(a * alpha, 0.0f, 1.0f) * 255 + 0.5f)); }
-    void box(float x, float y, float w, float h, ImU32 c, float round = 0, int corners = 0) const { dl->AddRectFilled(at(x, y), at(x + w, y + h), c, round * s, corners); }
-    void frame(float x, float y, float w, float h, ImU32 c, float round, int corners = 0) const { dl->AddRect(at(x, y), at(x + w, y + h), c, round * s, corners, std::max(1.0f, s)); }
-    void dot(float x, float y, float r, ImU32 c) const { dl->AddCircleFilled(at(x, y), r * s, c, 32); }
-    // Pink to orange. The draw list has no round gradient: two round ends, and the gradient over their inner halves. On
-    // whole pixels, so that no seam shows.
-    void glow(float x, float y, float w, float h, float round) const {
-        const auto whole = [](ImVec2 p) { return ImVec2(std::floor(p.x + 0.5f), std::floor(p.y + 0.5f)); };
-        const ImU32 a = ink(kPink), b = ink(kOrange);
-        const ImVec2 p = whole(at(x, y)), q = whole(at(x + w, y + h));
-        const float r = std::floor(std::min(round * s, (q.x - p.x) / 4)) + 1;
-        dl->AddRectFilled(p, ImVec2(p.x + 2 * r, q.y), a, r, ImDrawFlags_RoundCornersLeft);
-        dl->AddRectFilled(ImVec2(q.x - 2 * r, p.y), q, b, r, ImDrawFlags_RoundCornersRight);
-        dl->AddRectFilledMultiColor(ImVec2(p.x + r, p.y), ImVec2(q.x - r, q.y), a, b, b, a);
-    }
-    float wide(ui::Font f, float size, const std::string &t) const { return ui::width(f, size * s, t.c_str()) / s; }
-    // `mid`: the middle of the line. Text wider than `most` gets smaller, then shorter. Returns its width.
-    float text(ui::Font f, float x, float mid, float size, float align, ImU32 c, std::string t, float most = 0) const {
-        float w = wide(f, size, t);
-        for (const float least = size * 0.72f; most > 0 && w > most && size > least; w = wide(f, size, t)) size -= 1;
-        if (most > 0 && w > most) {
-            while (t.size() > 1 && wide(f, size, t + "...") > most) t.pop_back();
-            t += "...", w = wide(f, size, t);
-        }
-        ui::text(dl, runtime, f, ox + x * s, oy + (mid - size * 0.5f) * s, size * s, align, c, t.c_str());
-        return w;
-    }
-    std::vector<std::string> wrap(ui::Font f, float size, float most, const std::string &t) const {
-        std::vector<std::string> lines;
-        for (size_t at = 0; at < t.size();) {
-            const size_t end = std::min(t.find('\n', at), t.size());
-            std::string line;
-            while (at < end) {
-                const size_t space = std::min(t.find(' ', at), end);
-                const std::string word = t.substr(at, space - at);
-                if (!line.empty() && wide(f, size, line + " " + word) > most) lines.push_back(line), line.clear();
-                line += (line.empty() ? "" : " ") + word;
-                at = space + 1;
-            }
-            lines.push_back(line);
-            at = end + 1;
-        }
-        return lines;
-    }
-    void chevron(float x, float mid, float way, ImU32 c) const {
-        const float d = 4 * way;
-        dl->AddLine(at(x - d, mid - 8), at(x + d, mid), c, 2.6f * s);
-        dl->AddLine(at(x + d, mid), at(x - d, mid + 8), c, 2.6f * s);
-    }
-};
-
-std::string upper(std::string t) {
-    for (char &c : t)
-        if (c >= 'a' && c <= 'z') c = char(c - 32);
-    return t;
-}
+using Pen = look::Pen;
 
 // About 130 ms to the target.
 void glide(float &v, float to, float dt) {
@@ -1157,194 +1191,228 @@ void glide(float &v, float to, float dt) {
 }
 
 struct Motion {
-    float open = 0, page = 1, sel = -1, tab_x = -1, tab_w = 0, knob[kRows] = {}, cross = 1;
+    float open = 0, page = 1, sel = -1, knob[kRows] = {}, cross = 1;
     int tab = -1, at_page = -1, top = -1, radio = -1, radio_before = -1;
 };
 
-void draw_row(const Brush &b, const Row &r, float y, bool on, float knob) {
-    const float mid = y + kRowH / 2, right = kLeft + kLeftW - 22;
-    float left = right;  // where the label must end
-    if (r.kind == Row::Toggle) {
-        const float x = right - 58;
-        const bool is = r.at > 0.5f;
-        b.box(x, mid - 16, 58, 32, on ? b.ink(is ? kWhite : 0, is ? 1 : 0.22f) : b.ink(is ? kTeal : kWhite, is ? 1 : 0.18f), 16);
-        b.dot(x + 16 + knob * 26, mid, 12, b.ink(on && is ? kPink : kWhite));
-        left = x;
-    } else if (r.kind == Row::Slider) {
-        const float w = 150, x = right - 104 - w;
-        b.box(x, mid - 3, w, 6, b.ink(kWhite, on ? 0.35f : 0.18f), 3);
-        if (knob > 0.03f && on) b.box(x, mid - 3, w * knob, 6, b.ink(kWhite), 3);
-        else if (knob > 0.03f) b.glow(x, mid - 3, w * knob, 6, 3);
-        b.dot(x + w * knob, mid, 9, b.ink(kWhite));
-        b.text(ui::SemiBold, right, mid, 26, 1, b.ink(kWhite), upper(r.value), 84);
-        left = x;
-    } else {
-        const ImU32 c = b.ink(kWhite, on ? 1 : 0.62f);
-        if (r.kind != Row::Action) b.chevron(right - 4, mid, 1, c), left -= 20;
-        if (!r.value.empty()) left -= b.text(ui::SemiBold, left, mid, 26, 1, c, upper(r.value), r.kind == Row::Action ? 260 : 330);
-        if (r.kind == Row::Choice) b.chevron(left - 14, mid, -1, c), left -= 20;
+// `y` the top of the row, `h` its height.
+void draw_row(const Pen &p, const Row &r, float y, float h, float w, bool on, float knob) {
+    const float size = std::min(27.0f, (h + 6) * 0.44f), mid = y + h / 2, base = mid + size * 0.36f, right = kRowX + w - 16;
+    const ImU32 ink = p.ink(on ? look::kInk : look::kWhite), value = p.ink(on ? look::kInk : look::kSun);
+    if (!r.what.empty()) {  // two lines
+        const float by = p.write(ui::Value, right + 8, y + h * 0.41f, 22, 1, value, r.value, 240);
+        p.write(ui::Strong, kRowX + 12, y + h * 0.41f, 24, 0, ink, r.label, w - by - 50);
+        p.write(ui::Value, kRowX + 12, y + h * 0.86f, kWhatSize, 0, p.ink(on ? look::kInk : look::kWhite, on ? 0.9f : 0.75f), r.what, w - 30);
+        return;
     }
-    b.text(ui::SemiBold, kLeft + 22, mid, 28, 0, b.ink(kWhite), upper(r.label), left - 18 - (kLeft + 22));
+    float left = right + 8;  // where the label must end
+    if (r.kind == Row::Toggle) {
+        const float high = h - 20, top = y + 10;
+        const bool is = r.at > 0.5f;
+        left = right - 112;
+        const ImU32 dark = p.ink(0, 0.38f);
+        p.slab(left, top, 59, high, is ? dark : p.ink(look::kWhite, 0.4f));
+        p.slab(left + 62, top, 59, high, is ? value : dark);
+        const float line = top + high / 2 + 7;
+        p.write(ui::Strong, left + 29, line, 19, 0.5f, p.ink(look::kWhite, is ? 0.6f : 1), "OFF");
+        p.write(ui::Strong, left + 91, line, 19, 0.5f, is ? p.ink(on ? look::kFoam : look::kDeep) : p.ink(look::kWhite, 0.6f), "ON");
+    } else if (r.kind == Row::Slider) {
+        left = right - 262;
+        const int lit = int(std::lround(knob * 12));
+        for (int i = 0; i < 12; ++i) p.slab(left + float(i) * 13.5f, y + 13, 9, h - 26, i < lit ? value : on ? p.ink(look::kInk, 0.25f) : p.ink(look::kWhite, 0.22f));
+        p.write(ui::Strong, right + 8, base, size, 1, ink, r.value, 96);
+    } else {
+        if (r.kind != Row::Action) p.arrow(right, mid, 1, value), left -= 22;
+        if (!r.value.empty()) left -= p.write(ui::Value, left, base, size - 1, 1, value, r.value, 270);
+        if (r.kind == Row::Choice) p.arrow(left - 13, mid, -1, value), left -= 24;
+    }
+    p.write(ui::Strong, kRowX + 12, base, size, 0, ink, r.label, left - 16 - (kRowX + 12));
 }
 
-void draw_stick(const Brush &b, const radio_views::Stick &g, float x, float y, float scale, float right, float up) {
+void draw_stick(const Pen &p, const radio_views::Stick &g, float x, float y, float scale, float right, float up) {
     right = std::clamp(right, -1.0f, 1.0f), up = std::clamp(up, -1.0f, 1.0f);
     const float fx = x + g.middle.x * scale, fy = y + g.middle.y * scale, r = g.radius * scale;
     const float tx = x + (g.tip.x + g.right.x * right + g.up.x * up) * scale, ty = y + (g.tip.y + g.right.y * right + g.up.y * up) * scale;
-    const auto shaft = [&](float wide, unsigned rgb, float beside) { b.dl->AddLine(b.at(fx + beside * r, fy), b.at(tx + beside * r, ty), b.ink(rgb), r * wide * b.s); };
-    b.dot(fx, fy, r * 0.65f, b.ink(0x0B0A0D)), b.dot(fx, fy, r * 0.47f, b.ink(0x8E939C));
+    const auto shaft = [&](float wide, unsigned rgb, float beside) { p.dl->AddLine(p.at(fx + beside * r, fy), p.at(tx + beside * r, ty), p.ink(rgb), r * wide * p.s); };
+    p.dot(fx, fy, r * 0.65f, p.ink(0x0B0A0D)), p.dot(fx, fy, r * 0.47f, p.ink(0x8E939C));
     shaft(1.3f, 0x0B0A0D, 0), shaft(0.95f, 0x8E939C, 0), shaft(0.28f, 0xE9EDF2, -0.18f);
-    const auto disc = [&](float size, unsigned rgb, float a = 1, float beside = 0) { b.dot(tx + beside * r, ty + beside * r, r * size, b.ink(rgb, a)); };
-    disc(1.6f, kCyan, 0.22f), disc(1.12f, 0x0B0A0D), disc(1, 0x6F747D), disc(0.78f, 0xB9BEC6), disc(0.5f, 0xE9EDF2, 1, -0.12f), disc(0.2f, 0x4A4E55);
-    b.dl->AddCircle(b.at(tx, ty), r * 1.22f * b.s, b.ink(kCyan), 32, std::max(1.5f, r * 0.16f * b.s));
+    const auto disc = [&](float size, unsigned rgb, float a = 1, float beside = 0) { p.dot(tx + beside * r, ty + beside * r, r * size, p.ink(rgb, a)); };
+    disc(1.6f, look::kSun, 0.22f), disc(1.12f, 0x0B0A0D), disc(1, 0x6F747D), disc(0.78f, 0xB9BEC6), disc(0.5f, 0xE9EDF2, 1, -0.12f), disc(0.2f, 0x4A4E55);
+    p.dl->AddCircle(p.at(tx, ty), r * 1.22f * p.s, p.ink(look::kSun), 32, std::max(1.5f, r * 0.16f * p.s));
 }
 
-void draw_radio(Brush b, int view, float alpha, const Pane &p, float x, float y, float w) {
+void draw_radio(Pen p, int view, float alpha, const Pane &pane, float x, float y, float w) {
     using namespace radio_views;
     if (view < 0 || alpha <= 0) return;
-    b.alpha *= alpha;
-    const ImVec2 at = b.at(x, y), end = b.at(x + w, y + w * kHeight / kWidth);
-    if (!ui::picture(b.dl, b.runtime, "radio", float(view % kColumns * kWidth), float(view / kColumns * kHeight), kWidth, kHeight, at.x, at.y, end.x - at.x, end.y - at.y, b.ink(kWhite))) return;
-    b.dl->PushClipRect(at, end, true);
-    draw_stick(b, kSticks[view][0], x, y, w / kWidth, p.sticks[3], p.sticks[2]);  // mode 2: yaw and throttle on the left
-    draw_stick(b, kSticks[view][1], x, y, w / kWidth, p.sticks[0], p.sticks[1]);
-    b.dl->PopClipRect();
+    p.alpha *= alpha;
+    const ImVec2 at = p.at(x, y), end = p.at(x + w, y + w * kHeight / kWidth);
+    if (!ui::picture(p.dl, p.runtime, "radio", float(view % kColumns * kWidth), float(view / kColumns * kHeight), kWidth, kHeight, at.x, at.y, end.x - at.x, end.y - at.y, p.ink(look::kWhite))) return;
+    p.dl->PushClipRect(at, end, true);
+    draw_stick(p, kSticks[view][0], x, y, w / kWidth, pane.sticks[3], pane.sticks[2]);  // mode 2: yaw and throttle on the left
+    draw_stick(p, kSticks[view][1], x, y, w / kWidth, pane.sticks[0], pane.sticks[1]);
+    p.dl->PopClipRect();
 }
 
-// The LED strip's light on the ground under the picture of the drone: soft, in layers. The picture is w x 0.75 w.
-void draw_glow(const Brush &b, unsigned rgb, float x, float y, float w) {
-    for (int i = 0; i < 14; ++i) {
-        const float k = 1 - float(i) * 0.06f;
-        b.dl->AddEllipseFilled(b.at(x + w * 0.5f, y + w * 0.6f), ImVec2(w * 0.4f * k * b.s, w * 0.085f * k * b.s), b.ink(rgb, 0.055f), 0, 48);
-    }
+// The ground under the picture of the drone, w x 0.75 w: a pad in the menu's colours, and the LED strip's light on it.
+void draw_ground(const Pen &p, unsigned glow, float x, float y, float w) {
+    const ImVec2 middle = p.at(x + w * 0.5f, y + w * 0.64f);
+    const auto pool = [&](float wide, float high, unsigned rgb, float a) { p.pool(middle, w * wide * p.s, w * high * p.s, rgb, a); };
+    pool(0.46f, 0.095f, look::kFoam, 0.4f), pool(0.34f, 0.065f, look::kSand, 0.35f);
+    if (glow) pool(0.48f, 0.105f, glow, 0.8f);
 }
 
 // The headlights: a cone from the camera of the drone in each cell of "quads", to the right where they all look.
 // ponytail: the noses are by eye, in parts of the cell.
-void draw_beam(const Brush &b, int quad, float x, float y, float w) {
+void draw_beam(const Pen &p, int quad, float x, float y, float w) {
     static const float kNose[6][2] = {{0.6f, 0.52f}, {0.55f, 0.44f}, {0.55f, 0.44f}, {0.55f, 0.47f}, {0.57f, 0.45f}, {0.56f, 0.47f}};
     const float h = w * 0.75f, nx = x + w * kNose[quad % 6][0], ny = y + h * kNose[quad % 6][1], end = x + w, fy = ny + w * 0.1f;
-    b.dl->PushClipRect(b.at(x, y), b.at(x + w, y + h), true);
+    p.dl->PushClipRect(p.at(x, y), p.at(x + w, y + h), true);
     for (int i = 1; i <= 6; ++i) {
         const float half = w * 0.026f * float(i);
-        b.dl->AddTriangleFilled(b.at(nx, ny), b.at(end, fy - half), b.at(end, fy + half), b.ink(0xFFF6E8, 0.07f));
+        p.ray(p.at(nx, ny), p.at(end, fy - half), p.at(end, fy + half), p.ink(0xFFF6E8, 0.12f));
     }
-    b.dot(nx, ny, w * 0.012f, b.ink(0xFFFFFF, 0.9f));
-    b.dl->PopClipRect();
+    p.dot(nx, ny, w * 0.012f, p.ink(0xFFFFFF, 0.9f));
+    p.dl->PopClipRect();
 }
 
-// The right side: a title, a picture, values and text, from top to bottom. The picture takes the room that is left.
-void draw_pane(const Brush &b, const Pane &p, Motion &m, float dt) {
-    float y = kPanelY + 44, bottom = kPanelY + kPanelH - 44;
-    b.text(ui::Bold, kPaneX, y + 20, 44, 0, b.ink(kWhite), upper(p.title), kPaneW);
-    b.text(ui::Medium, kPaneX, y + 60, 24, 0, b.ink(kWhite, 0.62f), upper(p.sub), kPaneW);
-    y += 92;
-    if (!p.by.empty()) b.text(ui::SemiBold, kPaneX, y + 2, 24, 0, b.ink(kPink), upper(p.by), kPaneW), y += 30;
-    const std::vector<std::string> text = b.wrap(ui::Medium, 25, kPaneW, p.text);
-    if (p.quad >= 0 || p.radio >= 0) {
-        bottom -= float(p.lines.size()) * 50 + float(text.size()) * 33;
-        const float w = std::min(kPaneW, (bottom - y) * 4 / 3), x = kPaneX + (kPaneW - w) / 2;
-        const ImVec2 at = b.at(x, y);
-        if (p.quad >= 0 && p.glow) draw_glow(b, p.glow, x, y, w);
-        if (p.quad >= 0) ui::picture(b.dl, b.runtime, "quads", float(p.quad % 3) * 480, float(p.quad / 3) * 360, 480, 360, at.x, at.y, w * b.s, w * 0.75f * b.s, b.ink(kWhite));
-        if (p.quad >= 0 && p.beam) draw_beam(b, p.quad, x, y, w);
-        if (p.radio != m.radio) m.radio_before = m.radio, m.radio = p.radio, m.cross = 0;
+// What the right window holds under its heading, from top to bottom: a line, a picture, values, text. The picture gets the
+// room that is left; without one the values spread out, 62 points each at most.
+struct Room {
+    std::vector<std::string> text;
+    float line = 0, picture = 0, end = 0;  // a value's height; the picture's; where it all ends
+};
+Room room_of(const Pen &p, const Pane &pane) {
+    Room r;
+    r.text = p.wrap(ui::Plain, kPaneText, kPaneW, pane.text);
+    const float top = kPaneTop + (pane.by.empty() ? 0 : 34), text = r.text.empty() ? 0 : 16 + kPaneStep * float(r.text.size());
+    const float n = float(pane.lines.size()), all = kPaneEnd - top - text;
+    const bool picture = pane.quad >= 0 || pane.radio >= 0;
+    r.line = n ? std::clamp((all - (picture ? 300 : 0)) / n, 40.0f, picture ? 48.0f : 62.0f) : 0;
+    r.picture = picture ? all - r.line * n : 0;
+    r.end = top + r.picture + r.line * n + text;
+    return r;
+}
+
+void draw_pane(const Pen &p, const Pane &pane, Motion &m, float dt) {
+    if (pane.title.empty()) return;
+    p.write(ui::Title, kPaneX, kTop + 62, 36, 0, p.ink(look::kWhite), look::upper(pane.title), kPaneW - 10);
+    p.write(ui::Value, kPaneX, kTop + 96, 24, 0, p.ink(look::kSun), pane.sub, kPaneW);
+    const Room room = room_of(p, pane);
+    float y = kPaneTop;
+    if (!pane.by.empty()) p.write(ui::Strong, kPaneX, y + 14, 23, 0, p.ink(look::kFoam), pane.by, kPaneW), y += 34;
+    if (room.picture > 0) {
+        const float w = std::min(588.0f, (room.picture - 8) * 4 / 3), h = w * 0.75f, py = y + (room.picture - 8 - h) / 2;
+        const float x = p.lean(kRight + kRightW / 2, py + h / 2) - w / 2;  // the picture stands straight in the middle
+        const ImVec2 at = p.at(x, py);
+        if (pane.quad >= 0) {
+            draw_ground(p, pane.glow, x, py, w);
+            ui::picture(p.dl, p.runtime, "quads", float(pane.quad % 3) * 480, float(pane.quad / 3) * 360, 480, 360, at.x, at.y, w * p.s, h * p.s, p.ink(look::kWhite));
+            if (pane.beam) draw_beam(p, pane.quad, x, py, w);
+        }
+        if (pane.radio != m.radio) m.radio_before = m.radio, m.radio = pane.radio, m.cross = 0;
         glide(m.cross, 1, dt * 0.6f);
-        if (p.radio >= 0) draw_radio(b, m.radio_before, 1 - m.cross, p, x, y, w), draw_radio(b, p.radio, m.cross, p, x, y, w);
-        y = bottom;
+        if (pane.radio >= 0) draw_radio(p, m.radio_before, 1 - m.cross, pane, x, py, w), draw_radio(p, pane.radio, m.cross, pane, x, py, w);
+        y += room.picture;
     } else {
         m.radio = -1;
     }
-    for (const Line &l : p.lines) {
-        b.text(ui::Medium, kPaneX, y + 25, 25, 0, b.ink(kWhite, 0.62f), upper(l.label));
-        const float wide = b.text(ui::SemiBold, kPaneX + kPaneW, y + 25, 28, 1, b.ink(kWhite), upper(l.value), kPaneW - 190);
-        if (l.dot) b.dot(kPaneX + kPaneW - wide - 18, y + 25, 6, b.ink(l.dot));
-        b.box(kPaneX, y + 49, kPaneW, 1, b.ink(kWhite, 0.14f));
-        y += 50;
+    for (const Line &l : pane.lines) {
+        const float base = y + room.line * 0.62f;
+        const float wide = p.write(ui::Value, kPaneX + kPaneW, base, 25, 1, p.ink(look::kWhite), l.value, kPaneW - 220);
+        p.write(ui::Strong, kPaneX + 4, base, 25, 0, p.ink(look::kWhite, 0.85f), l.label, kPaneW - wide - 40);
+        if (l.dot) p.dot(p.lean(kPaneX + kPaneW - wide - 16, base - 9), base - 9, 6, p.ink(l.dot));
+        p.rule(kPaneX, y + room.line - 2, kPaneW + 4);
+        y += room.line;
     }
-    if (!p.lines.empty()) y += 18;
-    for (const std::string &line : text) b.text(ui::Medium, kPaneX, y + 16, 25, 0, b.ink(kWhite, 0.8f), line), y += 33;
+    if (!room.text.empty()) y += 16;
+    for (const std::string &line : room.text) p.write(ui::Plain, kPaneX, y + 20, kPaneText, 0, p.ink(look::kWhite, 0.94f), line), y += kPaneStep;
 }
 
-void draw_left(const Brush &b, const View &v, Motion &m, float dt) {
-    float y = kPanelY + 44;
-    if (v.page != Main) b.text(ui::Bold, kLeft, y + 18, 38, 0, b.ink(kWhite), upper(v.heading), kLeftW), y += kRowStep;
+// The sentence under the rows: two lines, or more in smaller letters. A note that warns is amber.
+struct Help {
+    std::vector<std::string> lines;
+    float size = kHelpSize, step = 29;
+};
+Help help_of(const Pen &p, const std::string &about) {
+    Help h;
+    h.lines = p.wrap(ui::Plain, h.size, kTextW, about);
+    if (h.lines.size() > 2) h.size = kHelpSmall, h.step = 25, h.lines = p.wrap(ui::Plain, h.size, kTextW, about);
+    return h;
+}
+
+void draw_left(const Pen &p, const View &v, Motion &m, float dt) {
+    const bool head = v.page != Main;
+    const int n = int(v.rows.size());
+    float y = kTop + (head ? 76 : 24), step = std::min(64.0f, (head ? 474 : 530) / float(std::max(n, 8)));
+    if (head) p.write(ui::Title, kRowX + 12, kTop + 52, 31, 0, p.ink(look::kWhite), look::upper(v.heading), kRowW - 20);
     if (v.page == Setup) {
-        const std::vector<std::string> intro = b.wrap(ui::Medium, 23, kLeftW, v.intro);
-        for (size_t i = 0; i < intro.size(); ++i) b.text(ui::Medium, kLeft, y + 6 + 28 * float(i), 23, 0, b.ink(kWhite, 0.86f), intro[i]);
-        y = std::max(y + 8 + 28 * float(intro.size()), kPanelY + 228);
-        if (!v.bad.empty()) b.text(ui::SemiBold, kLeft, y, 26, 0, b.ink(kAmber), v.bad, kLeftW);
-        else if (!v.good.empty()) b.dot(kLeft + 8, y, 7, b.ink(kTeal)), b.text(ui::SemiBold, kLeft + 26, y, 28, 0, b.ink(kTeal), upper(v.good), kLeftW - 26);
-        y += 21;
-        b.box(kLeft, y, kLeftW, 6, b.ink(kWhite, 0.18f), 3);
-        if (v.progress > 0.02f) b.glow(kLeft, y, kLeftW * std::min(v.progress, 1.0f), 6, 3);
-        y += 21;
+        const std::vector<std::string> intro = p.wrap(ui::Plain, kHelpSize, kTextW, v.intro);
+        for (size_t i = 0; i < intro.size(); ++i) p.write(ui::Plain, kRowX + 12, kTop + 92 + 28 * float(i), kHelpSize, 0, p.ink(look::kWhite, 0.94f), intro[i]);
+        y = std::max(kTop + 92 + 28 * float(intro.size()) + 14, kTop + 244);
+        if (!v.bad.empty()) p.write(ui::Strong, kRowX + 12, y, 25, 0, p.ink(look::kAmber), v.bad, kTextW);
+        else if (!v.good.empty()) p.slab(kRowX + 12, y - 17, 12, 17, p.ink(look::kGreen)), p.write(ui::Strong, kRowX + 34, y, 26, 0, p.ink(look::kGreen), v.good, kTextW - 24);
+        y += 16;
+        p.slab(kRowX + 12, y, kTextW, 8, p.ink(look::kWhite, 0.2f));
+        if (v.progress > 0.02f) p.glow(kRowX + 12, y, kTextW * std::min(v.progress, 1.0f), 8);
+        y += 22, step = 58;
     }
     if (v.editing) {
-        b.box(kLeft, y, kLeftW, 60, b.ink(0, 0.5f), 9);
-        b.frame(kLeft, y, kLeftW, 60, b.ink(kPink), 9);
-        const float w = b.text(ui::SemiBold, kLeft + 20, y + 30, 30, 0, b.ink(kWhite), v.edit, kLeftW - 50);
-        if (GetTickCount() % 1000 < 500) b.box(kLeft + 23 + w, y + 16, 2, 28, b.ink(kWhite));
+        p.slab(kRowX, y, kRowW, 62, p.ink(0, 0.45f));
+        p.glow(kRowX, y + 58, kRowW, 4);
+        const float w = p.write(ui::Value, kRowX + 18, y + 40, 29, 0, p.ink(look::kWhite), v.edit, kRowW - 50);
+        if (GetTickCount() % 1000 < 500) p.slab(kRowX + 21 + w, y + 16, 2.5f, 30, p.ink(look::kSun));
     }
-    const int n = int(v.rows.size());
-    for (int i = 0; i < n; ++i) b.box(kLeft, y + float(i) * kRowStep, kLeftW, kRowH, b.ink(kRowGlass, 0.72f), 9);
+    const float high = step - 6, w = kRowW - (v.count > n ? 16 : 0);
+    for (int i = 0; i + 1 < n; ++i)
+        if (i != v.sel && i + 1 != v.sel) p.rule(kRowX, y + float(i + 1) * step - 3, w);
     if (v.sel >= 0 && v.sel < n) {
         if (m.sel < 0) m.sel = float(v.sel);
         glide(m.sel, float(v.sel), dt);
-        b.glow(kLeft, y + m.sel * kRowStep, kLeftW, kRowH, 9);
+        p.glow(kRowX - 14, y + m.sel * step, w + 28, high);
     } else {
         m.sel = -1;
     }
-    for (int i = 0; i < n; ++i) draw_row(b, v.rows[i], y + float(i) * kRowStep, i == v.sel, m.knob[i]);
+    for (int i = 0; i < n; ++i) draw_row(p, v.rows[i], y + float(i) * step, high, w, i == v.sel, m.knob[i]);
     if (v.count > n) {  // there are more rows
-        const float all = float(n) * kRowStep - 6, part = all * float(n) / float(v.count);
-        b.box(kLeft + kLeftW + 12, y, 4, all, b.ink(kWhite, 0.1f), 2);
-        b.box(kLeft + kLeftW + 12, y + (all - part) * float(v.top) / float(v.count - n), 4, part, b.ink(kPink), 2);
+        const float all = float(n) * step - 8, part = all * float(n) / float(v.count), x = kLeft + kLeftW - 24;
+        p.slab(x, y, 6, all, p.ink(look::kWhite, 0.18f));
+        p.slab(x, y + (all - part) * float(v.top) / float(v.count - n), 6, part, p.ink(look::kSun));
     }
-    const std::vector<std::string> about = b.wrap(ui::Medium, 24, kLeftW, v.about);
-    for (size_t i = 0; i < std::min<size_t>(about.size(), 2); ++i)
-        b.text(ui::Medium, kLeft, kPanelY + 548 + 30 * float(i), 24, 0, v.warn ? b.ink(kAmber) : b.ink(kWhite, 0.7f), about[i]);
+    const Help help = help_of(p, v.about);
+    for (size_t i = 0; i < help.lines.size(); ++i)
+        p.write(ui::Plain, kRowX + 12, kTop + kHigh - 22 - float(help.lines.size() - 1 - i) * help.step, help.size, 0, v.warn ? p.ink(look::kAmber) : p.ink(look::kWhite, 0.94f), help.lines[i]);
 }
 
-void draw_frame(const Brush &b, const View &v, Motion &m, float dt) {
-    const float px = kX + b.text(ui::Bold, kX, kY + 34, 74, 0, b.ink(kWhite), "VICE CITY FPV") + 22;
-    const float pill = b.wide(ui::SemiBold, 20, "DRONE MOD") + 22;
-    b.glow(px, kY + 8, pill, 28, 6);
-    b.text(ui::SemiBold, px + pill / 2, kY + 22, 20, 0.5f, b.ink(kWhite), "DRONE MOD");
-    b.text(ui::SemiBold, px, kY + 50, 20, 0, b.ink(kWhite, 0.85f), VICECITYFPV_VERSION);
+float g_hints_end = 0;  // where the key hints end, for the test
 
-    // the tabs
-    const float ty = kPanelY - 76;
-    float x[TabCount + 1] = {kX + 12};
-    for (int i = 0; i < TabCount; ++i) x[i + 1] = x[i] + b.wide(ui::Bold, 34, kTabs[i]) + 56;
-    b.box(kX, ty, x[TabCount] + 12 - kX, 76, b.ink(kGlass, 0.62f), 14, ImDrawFlags_RoundCornersTop);
-    const float width = x[v.tab + 1] - x[v.tab];
-    if (m.tab_x < 0) m.tab_x = x[v.tab], m.tab_w = width;
-    glide(m.tab_x, x[v.tab], dt), glide(m.tab_w, width, dt);
-    const ImU32 clear = b.ink(kPink, 0.03f), strong = b.ink(kPink, v.sel < 0 && v.page == Main ? 0.85f : 0.42f), pink = b.ink(kPink), orange = b.ink(kOrange);
-    b.dl->AddRectFilledMultiColor(b.at(m.tab_x, ty), b.at(m.tab_x + m.tab_w, ty + 70), clear, clear, strong, strong);
-    const float half = m.tab_x + m.tab_w / 2;
-    b.dl->AddRectFilledMultiColor(b.at(m.tab_x, ty + 70), b.at(half, ty + 76), pink, orange, orange, pink);
-    b.dl->AddRectFilledMultiColor(b.at(half, ty + 70), b.at(m.tab_x + m.tab_w, ty + 76), orange, pink, pink, orange);
-    for (int i = 0; i < TabCount; ++i) b.text(i == v.tab ? ui::Bold : ui::SemiBold, (x[i] + x[i + 1]) / 2, ty + 37, 34, 0.5f, b.ink(kWhite, i == v.tab ? 1 : 0.88f), kTabs[i]);
-
-    // ponytail: no blur behind the glass, the draw list has none. Darker glass instead.
-    constexpr int corners = ImDrawFlags_RoundCornersTopRight | ImDrawFlags_RoundCornersBottom;
-    b.box(kX, kPanelY, kW, kPanelH, b.ink(kGlass, 0.84f), 16, corners);
-    b.frame(kX, kPanelY, kW, kPanelH, b.ink(kWhite, 0.14f), 16, corners);
-    b.box(kX + 680, kPanelY + 44, 1, kPanelH - 88, b.ink(kWhite, 0.14f));
-
-    // the keys at the bottom, from the right
-    const float y = kPanelY + kPanelH + 38;
-    b.text(ui::SemiBold, kX + 6, y, 22, 0, b.ink(kWhite, 0.72f), v.foot);
-    float right = kX + kW - 12;
-    for (auto h = v.hints.rbegin(); h != v.hints.rend(); ++h) {
-        right -= b.text(ui::SemiBold, right, y, 26, 1, b.ink(kWhite), h->second) + 14;
-        const float w = b.wide(ui::SemiBold, 20, h->first) + 24;
-        b.box(right - w, y - 20, w, 40, b.ink(kWhite, 0.24f), 5);
-        b.text(ui::SemiBold, right - w / 2, y, 20, 0.5f, b.ink(kWhite), h->first);
-        right -= w + 36;
+// The title, the tabs down the side, the empty windows and the keys at the bottom: they stay while the pages change.
+void draw_frame(const Pen &p, const View &v) {
+    const float wide = p.wide(ui::Title, 48, kTitle) + 80;
+    p.slab(kTabX + 10, 128, wide, 82, p.ink(look::kDeep, 0.75f));
+    p.glow(kTabX, 118, wide, 82);
+    p.write(ui::Title, kTabX + 40, 178, 48, 0, p.ink(look::kInk), kTitle);
+    p.write(ui::Strong, kTabX + wide + 26, 192, 21, 0, p.ink(look::kWhite), v.foot, 0, 1);
+    for (int i = 0; i < TabCount; ++i) {
+        const bool on = i == v.tab;
+        const float y = kTop + float(i) * kTabStep;
+        if (!on) p.window(kTabX, y, kTabW, kTabH);
+        else if (v.sel < 0 && v.page == Main) p.glow(kTabX - 16, y, kTabW + 20, kTabH);  // the keys change the tab now
+        else p.slab(kTabX - 16, y, kTabW + 20, kTabH, p.ink(look::kSun));
+        p.write(ui::Strong, kTabX + (on ? 10 : 22), y + 38, 27, 0, p.ink(on ? look::kDeep : look::kWhite), kTabs[i], kTabW - 34);
     }
+    p.window(kLeft, kTop, kLeftW, kHigh), p.glow(kLeft, kTop, kLeftW, 5);
+    p.window(kRight, kTop, kRightW, kHigh), p.glow(kRight, kTop, kRightW, 5);
+    const float y = 886, base = y + 33;
+    p.window(kLeft, y, kRight + kRightW - kLeft, 48);
+    float x = kLeft + 36;
+    for (const auto &[key, what] : v.hints) {
+        const ImU32 sun = p.ink(look::kSun);
+        if (!std::strcmp(key, "< >")) p.arrow(x + 11, y + 26, -1, sun), p.arrow(x + 24, y + 26, 1, sun), x += 35;
+        else x += p.write(ui::Strong, x, base, 21, 0, sun, key);
+        x += 14;
+        if (*what) x += p.write(ui::Value, x, base, 21, 0, p.ink(look::kWhite), what) + 50;  // without a word: the next key does the same
+    }
+    g_hints_end = x - 50;
 }
 
 }  // namespace
@@ -1362,15 +1430,15 @@ void draw(render::api_runtime *runtime) {
     glide(m.open, v.open ? 1 : 0, dt);
     if (m.open <= 0) m = {};
     if (w <= 0 || h <= 0 || (m.open <= 0 && !g_flying_on)) return;
-    Brush b;
+    Pen p{};
     // over the goggles view, under ReShade's own windows
-    b.dl = ImGui::GetBackgroundDrawList(nullptr), b.runtime = runtime;
-    if (g_flying_on) ui::text(b.dl, runtime, ui::Bold, w / 2, h * 0.44f, h * 0.055f, 0.5f, IM_COL32_WHITE, "FLYING ON...", 1);
+    p.dl = ImGui::GetBackgroundDrawList(nullptr), p.runtime = runtime, p.mid = 960;
+    if (g_flying_on) ui::text(p.dl, runtime, ui::Title, w / 2, h * 0.44f, h * 0.05f, 0.5f, IM_COL32_WHITE, "FLYING ON...", 1);
     if (m.open <= 0) return;
-    b.s = std::min(h / 1080, w / 1536);  // a screen narrower than 16:9 has less room at the sides
-    b.ox = (w - 1920 * b.s) / 2, b.oy = (h - 1080 * b.s) / 2 + (1 - m.open) * 18 * b.s;
-    b.alpha = m.open;
-    b.dl->AddRectFilled(ImVec2(0, 0), ImVec2(w, h), b.ink(0x0E0A10, 0.55f), 0, 0);
+    p.s = std::min(h / 1080, w / 1640);  // the page reaches from 226 to 1766: a screen narrower than 16:9 gets a smaller one
+    p.ox = (w - 1920 * p.s) / 2, p.oy = (h - 1080 * p.s) / 2 + (1 - m.open) * 18 * p.s;
+    p.alpha = m.open;
+    p.dl->AddRectFilled(ImVec2(0, 0), ImVec2(w, h), p.ink(0, 0.38f), 0, 0);
     if (m.tab != v.tab || m.at_page != v.page || m.top != v.top) {  // other rows: nothing slides there from the old ones
         if (m.tab != v.tab || m.at_page != v.page) m.page = m.tab < 0 ? 1 : 0, m.sel = -1;
         else m.sel = float(v.sel);
@@ -1379,10 +1447,10 @@ void draw(render::api_runtime *runtime) {
     }
     for (size_t i = 0; i < v.rows.size(); ++i) glide(m.knob[i], v.rows[i].at, dt);
     glide(m.page, 1, dt);
-    draw_frame(b, v, m, dt);
-    b.alpha = m.open * m.page;
-    draw_left(b, v, m, dt);
-    draw_pane(b, v.pane, m, dt);
+    draw_frame(p, v);
+    p.alpha = m.open * m.page;
+    draw_left(p, v, m, dt);
+    draw_pane(p, v.pane, m, dt);
 }
 
 void open() {
@@ -1431,7 +1499,10 @@ bool take_launch() {
 }
 
 void block_game_controls() {
-    for (const uint32_t c : kBlocked) PAD::DISABLE_CONTROL_ACTION(0, c, TRUE);
+    // Mission Replay found this in the game: group 0 alone did not stop RB from taking cover.
+    for (int group = 0; group < 3; ++group)
+        for (const uint32_t c : kBlocked) PAD::DISABLE_CONTROL_ACTION(group, c, TRUE);
+    for (const uint32_t c : {joaat("INPUT_FRONTEND_LB"), joaat("INPUT_FRONTEND_RB")}) PAD::SET_INPUT_EXCLUSIVE(0, c);
 }
 bool busy() { return g_open || GetTickCount64() < g_quiet_until; }
 bool holds() { return g_open || GetTickCount64() < g_resume_at; }
@@ -1449,9 +1520,11 @@ void tick() {
     if (g_open) poll_setup();
     g_flying_on = !g_open && holds() && drone::active();
     still_camera(g_open);
-    if (g_open) {
+    if (g_open || GetTickCount64() + kQuietMs - kAfterMs < g_quiet_until) {  // a moment longer: the Esc or B that closed it is still down
         block_game_controls();
         blockGameInput(VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV);
+    }
+    if (g_open) {
         publish();
     } else {
         std::lock_guard<std::mutex> lock(g_mutex);
@@ -1473,86 +1546,93 @@ void forget() {
 namespace toast {
 namespace {
 
-// The badge: a slanted sticker with a thick dark edge and bold italic white letters, as the trick tags (tricks.cpp's
-// tag()), at the top in the middle: under the compass, above a race's own lines. It pops in: bigger for a moment, then its size.
-void draw_badge(menu::Brush b, const Card &c) {
-    using namespace menu;
+// The badge: a leaning card with the gradient's colours, at the top in the middle, under the compass, above a race's own
+// lines. It pops in: bigger for a moment, then its size.
+void draw_badge(look::Pen p, const Card &c) {
     const float t = float(g_drawn - c.at) / 1000;
     const size_t nl = c.text.find('\n');
-    const std::string word = upper(c.text.substr(0, nl)), under = nl == std::string::npos ? "" : c.text.substr(nl + 1);
+    const std::string word = look::upper(c.text.substr(0, nl)), under = nl == std::string::npos ? "" : c.text.substr(nl + 1);
     const float pop = t < 0.12f ? 0.7f + 0.5f * t / 0.12f : t < 0.24f ? 1.2f - 0.2f * (t - 0.12f) / 0.12f : 1;
-    b.alpha = std::min(t / 0.06f, 1.0f) * std::clamp((float(kBadgeMs) / 1000 - t) / 0.25f, 0.0f, 1.0f);
-    const unsigned colour = c.kind == BadgeTeal ? kTeal : c.kind == BadgeOrange ? kOrange : c.kind == BadgePink ? kPink : kCyan;
+    p.alpha = std::min(t / 0.06f, 1.0f) * std::clamp((float(kBadgeMs) / 1000 - t) / 0.25f, 0.0f, 1.0f);
+    const unsigned colour = c.kind == BadgeTeal ? look::kFoam : c.kind == BadgeOrange ? look::kSun : c.kind == BadgePink ? look::kCoral : look::kSea;
     constexpr float kMid = 960, kY = 98;
-    const float h = 66 * pop, size = h * 0.62f, lean = h * 0.22f;
-    const float w = b.wide(ui::ExtraBoldItalic, size, word) + h * 0.7f, x = kMid - w / 2;
-    const auto slab = [&](float grow, ImU32 ink) {
-        const ImVec2 q[4] = {b.at(x + lean - grow, kY - h * 0.38f - grow), b.at(x + w + grow, kY - h * 0.38f - grow), b.at(x + w - lean + grow, kY + h * 0.38f + grow),
-                             b.at(x - grow, kY + h * 0.38f + grow)};
-        b.dl->AddConvexPolyFilled(q, 4, ink);
-    };
-    slab(h * 0.08f, b.ink(0x0E0812));
-    slab(0, b.ink(colour));
-    ui::text(b.dl, b.runtime, ui::ExtraBoldItalic, b.ox + kMid * b.s, b.oy + (kY - size * 0.55f) * b.s, size * b.s, 0.5f, b.ink(kWhite), word.c_str(), 1);
-    if (!under.empty())
-        ui::text(b.dl, b.runtime, ui::BoldItalic, b.ox + kMid * b.s, b.oy + (kY + h * 0.38f + 14) * b.s, 26 * b.s, 0.5f, b.ink(kWhite), under.c_str(), 1);
+    const float h = 54 * pop, size = 34 * pop, w = p.wide(ui::Title, size, word) + 56 * pop;
+    p.mid = kY;  // straight above and under its middle
+    p.slab(kMid - w / 2 + 6, kY - h / 2 + 6, w, h, p.ink(look::kDeep, 0.8f));
+    p.slab(kMid - w / 2, kY - h / 2, w, h, p.ink(colour));
+    p.write(ui::Title, kMid, kY + size * 0.3f, size, 0.5f, p.ink(look::kInk), word);
+    if (!under.empty()) p.mid = kY + h / 2 + 34, p.write(ui::Strong, kMid, kY + h / 2 + 34, 26, 0.5f, p.ink(look::kWhite), under, 0, 1);
 }
 
 }  // namespace
 
 void draw(render::api_runtime *runtime) {
-    using namespace menu;
     struct Shown {
         ULONGLONG at;
+        int place;
         float y, in;
     };
     static std::vector<Shown> shown;  // where each card was and how far in, for the slides
     g_drawn = GetTickCount64();
+    const ImGuiIO &io = ImGui::GetIO();
+    const float dt = std::clamp(io.DeltaTime, 0.0f, 0.1f), sw = io.DisplaySize.x, sh = io.DisplaySize.y;
+    if (sw <= 0 || sh <= 0) return shown.clear();
+    look::Pen p{};
+    p.dl = ImGui::GetBackgroundDrawList(nullptr), p.runtime = runtime, p.alpha = 1;
+    p.s = std::min(sh / 1080, sw / 1536);
+    p.ox = (sw - 1920 * p.s) / 2, p.oy = 0;
+    constexpr float kCardW = 520, kRight = 1920 - 40, kTop = 40, kLine = 32, kGap = 12, kTextW = kCardW - 64;
+    const float lines_of_1080 = p.s * 1080 / sh;  // the shared places count on a screen of 1080 lines
+    struct Text {
+        std::vector<std::string> lines;
+        float size = 25;
+    };
+    const auto text_of = [&](const Card &c) {  // a long one in smaller letters, four lines at most
+        Text t;
+        t.lines = p.wrap(ui::Strong, t.size, kTextW, c.text);
+        if (t.lines.size() > 4) t.size = 21, t.lines = p.wrap(ui::Strong, t.size, kTextW, c.text);
+        if (t.lines.size() > 4) t.lines.resize(4);
+        return t;
+    };
+    const auto height_of = [&](size_t lines) { return 28 + kLine * float(lines); };
     std::deque<Card> cards;
     Card badge;
     {
         std::lock_guard<std::mutex> lock(g_mutex);
-        while (!g_cards.empty() && g_drawn - g_cards.back().at > kShowMs) g_cards.pop_back();
+        while (!g_cards.empty() && g_drawn - g_cards.back().at > kShowMs) leave_place(g_cards.back()), g_cards.pop_back();
+        for (auto c = g_cards.rbegin(); c != g_cards.rend(); ++c)  // the oldest first
+            if (c->place < 0) take_place(*c, LONG64(g_drawn.load()), (height_of(text_of(*c).lines.size()) + kGap) * lines_of_1080);
         if (g_drawn - g_badge.at > kBadgeMs) g_badge.text.clear();
         cards = g_cards, badge = g_badge;
     }
-    const ImGuiIO &io = ImGui::GetIO();
-    const float dt = std::clamp(io.DeltaTime, 0.0f, 0.1f), sw = io.DisplaySize.x, sh = io.DisplaySize.y;
-    if (sw <= 0 || sh <= 0) return shown.clear();
-    Brush b;
-    b.dl = ImGui::GetBackgroundDrawList(nullptr), b.runtime = runtime, b.alpha = 1;
-    b.s = std::min(sh / 1080, sw / 1536);
-    b.ox = (sw - 1920 * b.s) / 2, b.oy = 0;
-    bool covered;  // the open menu has its title there, and its row shows the same
+    bool covered;  // the open menu shows the same in its row
     {
         std::lock_guard<std::mutex> lock(menu::g_mutex);
-        covered = g_view.open;
+        covered = menu::g_view.open;
     }
-    if (!badge.text.empty() && !covered) draw_badge(b, badge);
+    if (!badge.text.empty() && !covered) draw_badge(p, badge);
     if (cards.empty()) return shown.clear();
-    b.ox = sw - 1920 * b.s;  // the cards from the top right corner
-    constexpr float kCardW = 520, kRight = 1920 - 40, kTop = 40, kSize = 26, kLine = 32, kGap = 12;
+    p.ox = sw - 1920 * p.s;  // the cards from the top right corner
     std::vector<Shown> now;
-    float y = kTop;
     for (const Card &c : cards) {
-        const std::vector<std::string> lines = b.wrap(ui::SemiBold, kSize, kCardW - 64, c.text);
-        const float h = 28 + kLine * float(std::min<size_t>(lines.size(), 4));
+        const Text text = text_of(c);
+        const float h = height_of(text.lines.size()), y = kTop + above(c, LONG64(g_drawn.load())) / lines_of_1080;
         float at = y, in = 0;  // it glides from where it was
         for (const Shown &o : shown)
-            if (o.at == c.at) at = o.y, in = o.in, glide(at, y, dt);
+            if (o.at == c.at && o.place == c.place) at = o.y, in = o.in, menu::glide(at, y, dt);
         in = std::min(in + dt / 0.25f, 1.0f);
-        now.push_back({c.at, at, in});
+        now.push_back({c.at, c.place, at, in});
         const float out = std::clamp((float(kShowMs) - float(g_drawn - c.at)) / 300, 0.0f, 1.0f);
         const float ease = 1 - (1 - in) * (1 - in) * (1 - in), x = kRight - kCardW + (1 - ease) * 56;  // 56: the text stays on the screen
-        b.alpha = std::min(in, out);
-        // ponytail: frosted means darker glass here, as the menu's panel
-        b.box(x, at, kCardW, h, b.ink(kGlass, 0.9f), 12);
-        b.frame(x, at, kCardW, h, b.ink(kWhite, 0.14f), 12);
-        if (c.kind == Info) b.dl->AddRectFilledMultiColor(b.at(x + 14, at + 12), b.at(x + 20, at + h - 12), b.ink(kPink), b.ink(kPink), b.ink(kOrange), b.ink(kOrange));
-        else b.box(x + 14, at + 12, 6, h - 24, b.ink(c.kind == Warn ? kAmber : kTeal), 3);
-        for (size_t i = 0; i < std::min<size_t>(lines.size(), 4); ++i)
-            b.text(ui::SemiBold, x + 36, at + 14 + kLine * (float(i) + 0.5f), kSize, 0, b.ink(kWhite), lines[i], kCardW - 50);
-        y += h + kGap;
+        p.alpha = std::min(in, out);
+        p.box(x, at, kCardW, h, p.ink(look::kDeep, 0.95f));
+        const unsigned top = c.kind == Info ? look::kSea : c.kind == Warn ? look::kAmber : look::kGreen, low = c.kind == Info ? look::kSand : top;
+        p.dl->AddRectFilledMultiColor(p.at(x, at), p.at(x + 7, at + h), p.ink(top), p.ink(top), p.ink(low), p.ink(low));
+        for (size_t i = 0; i < text.lines.size(); ++i) {
+            const float base = at + 14 + kLine * (float(i) + 0.5f) + text.size * 0.36f;
+            p.mid = base;  // a card stands straight
+            p.write(ui::Strong, x + 30, base, text.size, 0, p.ink(look::kWhite), text.lines[i], kCardW - 44);
+        }
     }
     shown = std::move(now);
 }
